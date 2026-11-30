@@ -9,7 +9,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 function Kalender() {
   const navigate = useNavigate();
 
-
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedDate, setSelectedDate] = useState(
     toDateStr(new Date())
   );
