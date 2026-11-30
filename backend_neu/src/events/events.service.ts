@@ -50,15 +50,15 @@ export class EventsService {
         dto.weekday,
         loadValue
       );
-    } catch (error: any) {
-      throw new BadRequestException(
-        error.message.replace('DOMAIN_ERROR: ', ''),
-      );
-    } catch (error) {
+   } catch (error: any) {
       if (error instanceof DomainError) {
         throw new BadRequestException(error.message);
       }
-      throw error;
+      const message =
+        typeof error?.message === 'string'
+          ? error.message.replace('DOMAIN_ERROR: ', '')
+          : 'Ungültige Ereignisdaten.';
+      throw new BadRequestException(message);
     }
 
     // Bereits vorhandene Ereignistermine laden
