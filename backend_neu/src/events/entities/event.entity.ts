@@ -38,6 +38,11 @@ export class EventOccurrence {
     if (this.startTime >= this.endTime) {
       throw new Error('DOMAIN_ERROR: Die Endzeit muss nach der Startzeit liegen.');
     }
+        if (this.loadValue !== undefined && this.loadValue !== null) {
+      if (!Number.isInteger(this.loadValue) || this.loadValue < 1 || this.loadValue > 5) {
+        throw new Error('DOMAIN_ERROR: Die Belastung muss eine ganze Zahl zwischen 1 und 5 sein.');
+      }
+    }
   }
 
   // Protected method to assist with calculations for the Policy
@@ -48,4 +53,5 @@ export class EventOccurrence {
     }
     return this.weekday!;
   }
+  
 }

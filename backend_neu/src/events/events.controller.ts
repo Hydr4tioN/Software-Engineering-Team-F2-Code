@@ -21,7 +21,7 @@ export class EventsController {
     private readonly eventsService: EventsService,
   ) {}
 
-  // NEU: Ereignisse für das Auswahlmenü laden
+
   @Get('selection')
   getSelection(@Req() req: any) {
     return this.eventsService.findForSelection(
@@ -30,7 +30,7 @@ export class EventsController {
     );
   }
 
-  // Bestehende Funktion: Termine hinzufügen
+
   @Post(':id/occurrences')
   addOccurrence(
     @Req() req: any,
@@ -45,7 +45,6 @@ export class EventsController {
     );
   }
 
-  // Bestehende Funktion: Alle Ereignisse laden
   @Get()
   findAll(@Req() req: any) {
     return this.eventsService.findAll(

@@ -17,6 +17,17 @@ export class SupabaseEventRepository implements EventRepository {
     return !!event;
   }
 
+    async findEventById(eventId: string, supabase: any): Promise<{ id: string; type: string } | null> {
+    const { data, error } = await supabase
+      .from('events')
+      .select('id, type')
+      .eq('id', eventId)
+      .maybeSingle();
+
+    if (error) throw new InternalServerErrorException('Das Ereignis konnte nicht überprüft werden.');
+    return data ?? null;
+  }
+
   async getOccurrencesByUser(userId: string, supabase: any): Promise<any[]> {
     const { data, error } = await supabase
       .from('event_occurrences')
