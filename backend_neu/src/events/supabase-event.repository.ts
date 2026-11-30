@@ -17,10 +17,21 @@ export class SupabaseEventRepository implements EventRepository {
     return !!event;
   }
 
-  async getOccurrencesByUser(userId: string, supabase: any): Promise<EventOccurrence[]> {
+    async findEventById(eventId: string, supabase: any): Promise<{ id: string; type: string } | null> {
+    const { data, error } = await supabase
+      .from('events')
+      .select('id, type')
+      .eq('id', eventId)
+      .maybeSingle();
+
+    if (error) throw new InternalServerErrorException('Das Ereignis konnte nicht überprüft werden.');
+    return data ?? null;
+  }
+
+  async getOccurrencesByUser(userId: string, supabase: any): Promise<any[]> {
     const { data, error } = await supabase
       .from('event_occurrences')
-      .select('id, event_id, event_date, weekday, start_time, end_time, repeat')
+      .select('id, event_date, weekday, start_time, end_time, repeat, load_value')
       .eq('user_id', userId);
 
     if (error) {
@@ -63,6 +74,7 @@ export class SupabaseEventRepository implements EventRepository {
         start_time: occurrence.startTime,
         end_time: occurrence.endTime,
         repeat: occurrence.isRepeat,
+        load_value: occurrence.loadValue,
       })
       .select()
       .single();

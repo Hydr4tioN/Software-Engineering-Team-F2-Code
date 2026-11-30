@@ -26,28 +26,33 @@ export class EventsService {
     dto: CreateEventOccurrenceDto,
   ) {
     // Prüfen, ob das Ereignis existiert
-    const exists = await this.eventRepo.checkEventExists(
+    const event = await this.eventRepo.findEventById(
       eventId,
       supabase,
     );
 
-    if (!exists) {
+    if (!event) {
       throw new NotFoundException(
         'Ereignis nicht gefunden.',
       );
     }
+    const loadValue = this.resolveLoadValue(event.type, dto.loadValue);
 
-    // Domain-Logik: Ereignistermin erstellen und validieren
     let newOccurrence: EventOccurrence;
 
     try {
       newOccurrence = new EventOccurrence(
-        eventId, 
-        userId, 
-        dto.startTime, 
-        dto.endTime, 
-        dto.eventDate, 
-        dto.weekday
+        eventId,
+        userId,
+        dto.startTime,
+        dto.endTime,
+        dto.eventDate,
+        dto.weekday,
+        loadValue
+      );
+    } catch (error: any) {
+      throw new BadRequestException(
+        error.message.replace('DOMAIN_ERROR: ', ''),
       );
     } catch (error) {
       if (error instanceof DomainError) {
@@ -136,5 +141,7 @@ export class EventsService {
       supabase,
     );
   }
-  
+    private resolveLoadValue(type: string, requested?: number | null) {
+    return type === 'statisch' ? 3 : requested;
+  }
 }
