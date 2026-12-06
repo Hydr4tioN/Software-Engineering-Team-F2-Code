@@ -15,17 +15,46 @@ export function isoWeekday(date: string): number {
   return day === 0 ? 7 : day;
 }
 
+
+/** 
+ * Belastung eines statischen Ereignisses.
+ * Statische Ereignisse haben immer Belastungsgrad "Leicht".
+ * Leicht = -10 Punkte pro Stunde.
+ */
+export function staticLoadValue(
+  startTime: string,
+  endTime: string,
+): number {
+  const toMinutes = (time: string): number => {
+    const [hours, minutes] = time.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+
+  const durationMinutes =
+    toMinutes(endTime) - toMinutes(startTime);
+
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+    throw new Error("Ungültiger Zeitabschnitt");
+  }
+
+  return -(durationMinutes / 60) * 10;
+}
+
 /**
- * Ermittelt die Belastungswerte aller Termine eines Tages.
- * - Normale Ereignisse: gespeicherter Belastungswert, sonst 0.
- * - Statische Ereignisse: vorerst nicht berücksichtigt.
- *   TODO(#201): Wert = Belastung „leicht“ × Dauer in Stunden.
+ * Belastungswerte aller Ereignistermine eines Tages.
  */
 export function loadValuesForDay(
   occurrences: DayOccurrence[],
   loadValues: Map<string, number>,
 ): number[] {
-  return occurrences
-    .filter((occurrence) => !occurrence.isStatic)
-    .map((occurrence) => loadValues.get(occurrence.eventId) ?? 0);
+  return occurrences.map((occurrence) => {
+    if (occurrence.isStatic) {
+      return staticLoadValue(
+        occurrence.startTime,
+        occurrence.endTime,
+      );
+    }
+
+    return loadValues.get(occurrence.eventId) ?? 0;
+  });
 }
