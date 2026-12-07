@@ -11,11 +11,13 @@ import { EventRepository } from './event.repository';
 import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
 import { EventOccurrence } from './entities/event.entity';
 import { ScheduleClashPolicy } from './policies/schedule-clash.policy';
+import { LoadHistoryRepository } from '../load-history/load-history.repository';
 
 @Injectable()
 export class EventsService {
   constructor(
     private readonly eventRepo: EventRepository,
+    private readonly loadHistory: LoadHistoryRepository,
   ) {}
 
   // Ereignis zu einem Datum oder Wochentag hinzufügen
