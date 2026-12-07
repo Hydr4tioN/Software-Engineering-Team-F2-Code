@@ -83,10 +83,28 @@ export class EventsService {
     }
 
     // Ereignistermin speichern
-    return await this.eventRepo.saveOccurrence(
+    const saved = await this.eventRepo.saveOccurrence(
       newOccurrence,
       supabase,
     );
+
+    // Erste Bewertung in die Belastungshistorie schreiben (#240)
+    if (event.type !== 'statisch' && loadValue !== undefined && loadValue !== null) {
+      try {
+        await this.loadHistory.append(
+          { userId, eventId, occurrenceId: saved?.id ?? null, grade: loadValue },
+          supabase,
+        );
+      } catch (error) {
+        // Bewusste technische Schuld (DIA #240): zwei Inserts ohne Transaktion
+        console.error('[load-history] Erste Bewertung nicht gespeichert:', error);
+        throw new InternalServerErrorException(
+          'Der Termin wurde gespeichert, die Belastung aber nicht.',
+        );
+      }
+    }
+
+    return saved;
   }
 
   // Ereignisse für das Auswahlmenü laden (#193)

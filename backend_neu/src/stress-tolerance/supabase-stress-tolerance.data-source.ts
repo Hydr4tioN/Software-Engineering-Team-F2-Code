@@ -1,5 +1,7 @@
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { isoWeekday } from "./stress-tolerance.day";
+import { LoadHistoryRepository } from "../load-history/load-history.repository";
+import { currentLoadValues } from "../load-history/load-history.policy";
 import {
   DayOccurrence,
   StressToleranceDataSource,
@@ -11,6 +13,8 @@ import {
  */
 @Injectable()
 export class SupabaseStressToleranceDataSource implements StressToleranceDataSource {
+  constructor(private readonly loadHistory: LoadHistoryRepository) {}
+
   async findOccurrencesForDay(
     client: any,
     userId: string,
@@ -44,12 +48,14 @@ export class SupabaseStressToleranceDataSource implements StressToleranceDataSou
   }
 
   async findLoadValues(
-    _client: any,
-    _userId: string,
-    _eventIds: string[],
+    client: any,
+    userId: string,
+    eventIds: string[],
   ): Promise<Map<string, number>> {
-    // TODO(#202): Belastungswerte lesen, sobald Lewin festgelegt hat, wo sie gespeichert werden.
-    // Bis dahin zählen alle Ereignisse als 0 → Stresstoleranz = 100.
-    return new Map<string, number>();
+    // Aktuell gültiger Wert je Ereignis aus der Belastungshistorie (#240)
+    const now = new Date();
+    const ratings = await this.loadHistory.findRatingsByUser(userId, now, client);
+    const values = currentLoadValues(ratings, now);
+    return new Map([...values].filter(([eventId]) => eventIds.includes(eventId)));
   }
 }
