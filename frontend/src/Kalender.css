@@ -427,3 +427,11 @@
   font-weight: normal;
   color: #6b7280;
 }
+
+/* #192 Fehlermeldung beim Löschen */
+.kalender-delete-error {
+  margin: 8px 12px 0;
+  font-size: 0.8rem;
+  color: #b42318;
+  text-align: left;
+}
