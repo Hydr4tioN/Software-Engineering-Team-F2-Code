@@ -35,3 +35,9 @@ export const getStressTolerance = (date) =>
 
 export const getCalendarDay = (date) =>
   request(`/calendar/day?date=${encodeURIComponent(date)}`);
+
+// Einzelnen Termin löschen (#192)
+export const deleteOccurrence = (occurrenceId, date) =>
+  request(`/events/occurrences/${occurrenceId}?date=${encodeURIComponent(date)}`, {
+    method: "DELETE",
+  });

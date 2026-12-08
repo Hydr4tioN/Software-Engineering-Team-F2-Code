@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { DAY_NAMES, toDateStr, toMinutes } from "./timelineUtils";
 import EventSelectionMenu from "./EventSelectionMenu";
 import StressShield from "./StressShield";
-import { getStressTolerance, getCalendarDay } from "./eventsApi";
+import { getStressTolerance, getCalendarDay, deleteOccurrence } from "./eventsApi";
 import "./Kalender.css";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { canDeleteEvent } from "./eventDeletion";
@@ -18,6 +18,7 @@ function Kalender() {
 
   const [view, setView] = useState("day");
   const [activeEvent, setActiveEvent] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
 
 
   const [loaded, setLoaded] = useState({
@@ -50,7 +51,7 @@ function Kalender() {
     return () => {
       active = false;
     };
-  }, [selectedDate]);
+  }, [selectedDate, reloadKey]);
 
   const stressTolerance =
     loaded.date === selectedDate
@@ -105,6 +106,18 @@ function Kalender() {
   function changeView(newView) {
     setActiveEvent(null);
     setView(newView);
+  }
+
+  // Ereignis löschen (#192)
+  async function handleDelete() {
+    try {
+      setDeleteError(null);
+      await deleteOccurrence(activeEvent.id, selectedDate);
+      setActiveEvent(null);
+      setReloadKey((k) => k + 1); // Termine + Stresstoleranz neu laden
+    } catch {
+      setDeleteError("Das Ereignis konnte nicht gelöscht werden.");
+    }
   }
 
   // 24 Stunden
@@ -329,11 +342,12 @@ function Kalender() {
                   <button
                     type="button"
                     className="kalender-delete-action"
-                    disabled
+                    onClick={handleDelete}
                   >
                     🗑 Ereignis löschen
                     <small>(nur für diesen Tag)</small>
                   </button>
+                  {deleteError && <p className="kalender-delete-error">{deleteError}</p>}
                 </div>
               )}
             </div>
