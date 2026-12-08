@@ -3,9 +3,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -19,7 +22,7 @@ import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
 export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
-  ) {}
+  ) { }
 
 
   @Get('selection')
@@ -52,4 +55,21 @@ export class EventsController {
       req.user.id,
     );
   }
+
+  // einzelnen Termin löschen
+  @Delete('occurrences/:occurrenceId')
+  @HttpCode(204)
+  deleteOccurrence(
+    @Req() req: any,
+    @Param('occurrenceId') occurrenceId: string,
+    @Query('date') date: string,
+  ) {
+    return this.eventsService.deleteOccurrence(
+      req.supabase,
+      req.user.id,
+      occurrenceId,
+      date,
+    );
+  }
 }
+

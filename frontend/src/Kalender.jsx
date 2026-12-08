@@ -5,6 +5,7 @@ import StressShield from "./StressShield";
 import { getStressTolerance, getCalendarDay } from "./eventsApi";
 import "./Kalender.css";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { canDeleteEvent } from "./eventDeletion";
 
 function Kalender() {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ function Kalender() {
 
 
   const [view, setView] = useState("day");
+  const [activeEvent, setActiveEvent] = useState(null);
 
 
   const [loaded, setLoaded] = useState({
@@ -95,11 +97,13 @@ function Kalender() {
 
   // Datum ändern
   function handleDateChange(event) {
+    setActiveEvent(null);
     setSelectedDate(event.target.value);
   }
 
   // Tages- oder Wochenansicht wechseln
   function changeView(newView) {
+    setActiveEvent(null);
     setView(newView);
   }
 
@@ -129,8 +133,8 @@ function Kalender() {
 
   weekStart.setDate(
     weekStart.getDate() -
-      (weekStart.getDay() || 7) +
-      1
+    (weekStart.getDay() || 7) +
+    1
   );
 
   // Wochentage berechnen
@@ -152,8 +156,8 @@ function Kalender() {
 
   thursday.setDate(
     thursday.getDate() +
-      4 -
-      (thursday.getDay() || 7)
+    4 -
+    (thursday.getDay() || 7)
   );
 
   const yearStart = new Date(
@@ -290,9 +294,48 @@ function Kalender() {
                   >
                     <strong>{ev.name}</strong>
                     <span>{timeRange}</span>
+                    {canDeleteEvent(selectedDate, ev.end_time) && (
+                      <button
+                        type="button"
+                        className="kalender-event-settings"
+                        aria-label={`Aktionen für ${ev.name}`}
+                        onClick={() => setActiveEvent(ev)}
+                      >
+                        ⚙
+                      </button>
+                    )}
                   </div>
                 );
               })}
+              {activeEvent && (
+                <div
+                  className="kalender-actions-menu"
+                  style={{
+                    top: `${toMinutes(activeEvent.start_time) + 28}px`,
+                  }}
+                >
+                  <div className="kalender-actions-header">
+                    <strong>Ereignis-Aktionen</strong>
+
+                    <button
+                      type="button"
+                      aria-label="Menü schließen"
+                      onClick={() => setActiveEvent(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="kalender-delete-action"
+                    disabled
+                  >
+                    🗑 Ereignis löschen
+                    <small>(nur für diesen Tag)</small>
+                  </button>
+                </div>
+              )}
             </div>
 
           </div>
