@@ -356,74 +356,67 @@ function Kalender() {
 
         </div>
 
-      ) : (
+            ) : (
+        <>
+          {/* Stresstoleranz-Anzeige (#192 AK4) */}
+          <StressShield
+            value={stressTolerance?.value}
+            max={stressTolerance?.max ?? 100}
+          />
 
-        /* WOCHENANSICHT */
-        <div className="kalender-week-grid">
+          {/* WOCHENANSICHT */}
+          <div className="kalender-week-grid">
 
-          {/* Uhrzeiten */}
-          <div className="kalender-week-times">
-            {hours.map((hour) => (
-              <div
-                className="kalender-hour"
-                key={hour}
-              >
-                {String(hour).padStart(2, "0")}:00
-              </div>
-            ))}
+            {/* Uhrzeiten */}
+            <div className="kalender-week-times">
+              {hours.map((hour) => (
+                <div
+                  className="kalender-hour"
+                  key={hour}
+                >
+                  {String(hour).padStart(2, "0")}:00
+                </div>
+              ))}
+            </div>
+
+            {/* Wochentage */}
+            {weekDays.map((day) => {
+              const dayDate = toDateStr(day.date);
+
+              return (
+                <div
+                  className="kalender-week-column"
+                  key={dayDate}
+                >
+                  <div className="kalender-week-heading">
+                    <strong>{day.name}</strong>
+                    <span>{day.date.toLocaleDateString("de-DE")}</span>
+
+                    {/* Plus-Button */}
+                    <button
+                      type="button"
+                      onClick={() => toggleEventMenu(dayDate)}
+                      aria-label={`Ereignis am ${day.name} hinzufügen`}
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  {/* Zeitleiste */}
+                  <div className="kalender-week-timeline">
+                    {hours.map((hour) => (
+                      <div
+                        className="kalender-hour-line"
+                        key={hour}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
           </div>
-
-          {/* Wochentage */}
-          {weekDays.map((day) => {
-            const dayDate = toDateStr(day.date);
-
-            return (
-              <div
-                className="kalender-week-column"
-                key={dayDate}
-              >
-
-                <div className="kalender-week-heading">
-
-                  <strong>{day.name}</strong>
-
-                  <span>
-                    {day.date.toLocaleDateString(
-                      "de-DE"
-                    )}
-                  </span>
-
-                  {/* Plus-Button */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toggleEventMenu(dayDate)
-                    }
-                    aria-label={
-                      `Ereignis am ${day.name} hinzufügen`
-                    }
-                  >
-                    +
-                  </button>
-
-                </div>
-
-                {/* Zeitleiste */}
-                <div className="kalender-week-timeline">
-                  {hours.map((hour) => (
-                    <div
-                      className="kalender-hour-line"
-                      key={hour}
-                    />
-                  ))}
-                </div>
-
-              </div>
-            );
-          })}
-
-        </div>
-
+        </>
       )}
 
     </div>
