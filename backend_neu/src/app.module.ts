@@ -4,6 +4,7 @@ import { CheckinModule } from './checkin/checkin.module';
 import { EventsModule } from './events/events.module';
 import { CalendarModule } from './calender/calendar.module';
 import { StressToleranceModule } from './stress-tolerance/stress-tolerance.module';
+import { LoadHistoryModule } from './load-history/load-history.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { StressToleranceModule } from './stress-tolerance/stress-tolerance.modul
     EventsModule,
     CalendarModule,
     StressToleranceModule,
+    LoadHistoryModule,
   ],
   controllers: [],
   providers: [],

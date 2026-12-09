@@ -1,19 +1,29 @@
 import {
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { EventsService } from './events.service';
 import { EventRepository } from './event.repository';
 import { EventOccurrence } from './entities/event.entity';
+import { LoadHistoryRepository } from '../load-history/load-history.repository';
+import { NewLoadRating } from '../load-history/load-history.types';
 
 class FakeEventRepository implements EventRepository {
-  public existingEventIds = new Set<string>(['ev-1', 'ev-2']);
+  public existingEventIds = new Set<string>(['ev-1', 'ev-2', 'ev-static']);
+  public eventTypes: Record<string, string> = { 'ev-static': 'statisch' };
   public occurrences: EventOccurrence[] = [];
   public savedCount = 0;
 
   async checkEventExists(eventId: string): Promise<boolean> {
     return this.existingEventIds.has(eventId);
+  }
+
+  // seit PR #32 nutzt der Service findEventById – fehlte im Fake (#240)
+  async findEventById(eventId: string): Promise<{ id: string; type: string } | null> {
+    if (!this.existingEventIds.has(eventId)) return null;
+    return { id: eventId, type: this.eventTypes[eventId] ?? 'normal' };
   }
 
   async getOccurrencesByUser(userId: string): Promise<EventOccurrence[]> {
@@ -48,14 +58,35 @@ class FakeEventRepository implements EventRepository {
   }
 }
 
+/** Fake für die Belastungshistorie (#240): merkt sich, welche Bewertungen geschrieben wurden. */
+class FakeLoadHistoryRepository implements LoadHistoryRepository {
+  public appended: NewLoadRating[] = [];
+  public failAppend = false;
+
+  async append(rating: NewLoadRating): Promise<void> {
+    if (this.failAppend) throw new Error('DB nicht erreichbar');
+    this.appended.push(rating);
+  }
+
+  async findRatingsByUser(): Promise<any[]> {
+    return [];
+  }
+
+  async findOccurrencesByUser(): Promise<any[]> {
+    return [];
+  }
+}
+
 describe('EventsService (with FakeEventRepository)', () => {
   let service: EventsService;
   let fakeRepo: FakeEventRepository;
+  let fakeHistory: FakeLoadHistoryRepository;
   const dummyClient = {};
 
   beforeEach(() => {
     fakeRepo = new FakeEventRepository();
-    service = new EventsService(fakeRepo);
+    fakeHistory = new FakeLoadHistoryRepository();
+    service = new EventsService(fakeRepo, fakeHistory);
   });
 
   it('sollte einen gültigen Termin speichern', async () => {
@@ -141,5 +172,79 @@ describe('EventsService (with FakeEventRepository)', () => {
     expect(result.repeat).toBe(true);
     expect(result.weekday).toBe(1);
     expect(fakeRepo.savedCount).toBe(1);
+  });
+});
+
+/** Testfälle I1–I4 (#240, R5): Termin anlegen schreibt die erste Bewertung. */
+describe('EventsService.addOccurrence – erste Bewertung (#240)', () => {
+  let service: EventsService;
+  let fakeRepo: FakeEventRepository;
+  let fakeHistory: FakeLoadHistoryRepository;
+  const dummyClient = {};
+
+  beforeEach(() => {
+    fakeRepo = new FakeEventRepository();
+    fakeHistory = new FakeLoadHistoryRepository();
+    service = new EventsService(fakeRepo, fakeHistory);
+  });
+
+  it('I1: normales Ereignis speichert Termin und eine Bewertung', async () => {
+    await service.addOccurrence(dummyClient, 'user-1', 'ev-1', {
+      eventDate: '2026-12-07',
+      startTime: '10:00',
+      endTime: '11:00',
+      loadValue: 4,
+    });
+
+    expect(fakeRepo.savedCount).toBe(1);
+    expect(fakeHistory.appended).toEqual([
+      { userId: 'user-1', eventId: 'ev-1', occurrenceId: 'occ-1', grade: 4 },
+    ]);
+  });
+
+  it('I2: statisches Ereignis speichert Termin ohne Bewertung', async () => {
+    await service.addOccurrence(dummyClient, 'user-1', 'ev-static', {
+      eventDate: '2026-12-07',
+      startTime: '10:00',
+      endTime: '11:00',
+      loadValue: 4,
+    });
+
+    expect(fakeRepo.savedCount).toBe(1);
+    expect(fakeHistory.appended).toEqual([]);
+  });
+
+  it('I3: bei Überschneidung 409 und keine Bewertung', async () => {
+    fakeRepo.occurrences.push(
+      new EventOccurrence('ev-2', 'user-1', '10:00', '12:00', '2026-12-07', null),
+    );
+
+    await expect(
+      service.addOccurrence(dummyClient, 'user-1', 'ev-1', {
+        eventDate: '2026-12-07',
+        startTime: '11:00',
+        endTime: '13:00',
+        loadValue: 4,
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    expect(fakeHistory.appended).toEqual([]);
+  });
+
+  it('I4: scheitert das Speichern der Bewertung, kommt 500', async () => {
+    fakeHistory.failAppend = true;
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(
+      service.addOccurrence(dummyClient, 'user-1', 'ev-1', {
+        eventDate: '2026-12-07',
+        startTime: '10:00',
+        endTime: '11:00',
+        loadValue: 4,
+      }),
+    ).rejects.toThrow(InternalServerErrorException);
+
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
