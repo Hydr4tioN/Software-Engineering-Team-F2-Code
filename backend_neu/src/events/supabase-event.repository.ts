@@ -95,4 +95,48 @@ export class SupabaseEventRepository implements EventRepository {
     }
     return data || [];
   }
+
+    // Ereignistermin suchen (#192)
+  async findOccurrenceById(
+    occurrenceId: string,
+    userId: string,
+    supabase: any,
+  ): Promise<any | null> {
+    const { data, error } = await supabase
+      .from('event_occurrences')
+      .select('*')
+      .eq('id', occurrenceId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(
+        'Der Ereignistermin konnte nicht geladen werden.',
+      );
+    }
+
+    return data ?? null;
+  }
+
+  // Einmaligen Ereignistermin löschen (#192)
+  async deleteOccurrence(
+    occurrenceId: string,
+    userId: string,
+    supabase: any,
+  ): Promise<void> {
+    const { data, error } = await supabase
+      .from('event_occurrences')
+      .delete()
+      .eq('id', occurrenceId)
+      .eq('user_id', userId)
+      .eq('repeat', false)
+      .select('id')
+      .maybeSingle();
+
+    if (error || !data) {
+      throw new InternalServerErrorException(
+        'Der Ereignistermin konnte nicht gelöscht werden.',
+      );
+    }
+  }
 }

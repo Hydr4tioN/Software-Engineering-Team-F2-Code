@@ -161,6 +161,58 @@ export class EventsService {
       supabase,
     );
   }
+
+    // Ereignistermin löschen (#192)
+  async deleteOccurrence(
+    supabase: any,
+    userId: string,
+    occurrenceId: string,
+    date: string,
+  ): Promise<void> {
+
+    const occurrence = await this.eventRepo.findOccurrenceById(
+      occurrenceId,
+      userId,
+      supabase,
+    );
+
+    if (!occurrence || occurrence.user_id !== userId) {
+      throw new NotFoundException(
+        'Ereignistermin nicht gefunden.',
+      );
+    }
+
+    if (occurrence.repeat) {
+      throw new BadRequestException(
+        'Wiederkehrende Ereignisse können derzeit nicht gelöscht werden.',
+      );
+    }
+
+    if (occurrence.event_date !== date) {
+      throw new BadRequestException(
+        'Das Datum stimmt nicht mit dem Ereignistermin überein.',
+      );
+    }
+
+    const eventEnd = new Date(
+      `${occurrence.event_date}T${occurrence.end_time}`,
+    );
+
+    if (
+      Number.isNaN(eventEnd.getTime()) ||
+      new Date() >= eventEnd
+    ) {
+      throw new BadRequestException(
+        'Abgeschlossene Ereignisse können nicht gelöscht werden.',
+      );
+    }
+
+    await this.eventRepo.deleteOccurrence(
+      occurrenceId,
+      userId,
+      supabase,
+    );
+  }
     private resolveLoadValue(type: string, requested?: number | null) {
     return type === 'statisch' ? 3 : requested;
   }

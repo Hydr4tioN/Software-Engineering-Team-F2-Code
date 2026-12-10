@@ -56,8 +56,18 @@ class FakeEventRepository implements EventRepository {
       },
     ];
   }
-}
 
+  async findEventById(eventId: string): Promise<{ id: string; type: string } | null> {
+    if (!this.existingEventIds.has(eventId)) return null;
+    return { id: eventId, type: 'normal' };
+  }
+
+  async findOccurrenceById(): Promise<any | null> {
+    return null;
+  }
+
+  async deleteOccurrence(): Promise<void> { }
+}
 /** Fake für die Belastungshistorie (#240): merkt sich, welche Bewertungen geschrieben wurden. */
 class FakeLoadHistoryRepository implements LoadHistoryRepository {
   public appended: NewLoadRating[] = [];

@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { DAY_NAMES, toDateStr, toMinutes } from "./timelineUtils";
 import EventSelectionMenu from "./EventSelectionMenu";
 import StressShield from "./StressShield";
-import { getStressTolerance, getCalendarDay } from "./eventsApi";
+import { getStressTolerance, getCalendarDay, deleteOccurrence } from "./eventsApi";
 import "./Kalender.css";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { canDeleteEvent } from "./eventDeletion";
 
 function Kalender() {
   const navigate = useNavigate();
@@ -16,6 +17,8 @@ function Kalender() {
 
 
   const [view, setView] = useState("day");
+  const [activeEvent, setActiveEvent] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
 
 
   const [loaded, setLoaded] = useState({
@@ -48,7 +51,7 @@ function Kalender() {
     return () => {
       active = false;
     };
-  }, [selectedDate]);
+  }, [selectedDate, reloadKey]);
 
   const stressTolerance =
     loaded.date === selectedDate
@@ -95,12 +98,26 @@ function Kalender() {
 
   // Datum ändern
   function handleDateChange(event) {
+    setActiveEvent(null);
     setSelectedDate(event.target.value);
   }
 
   // Tages- oder Wochenansicht wechseln
   function changeView(newView) {
+    setActiveEvent(null);
     setView(newView);
+  }
+
+  // Ereignis löschen (#192)
+  async function handleDelete() {
+    try {
+      setDeleteError(null);
+      await deleteOccurrence(activeEvent.id, selectedDate);
+      setActiveEvent(null);
+      setReloadKey((k) => k + 1); // Termine + Stresstoleranz neu laden
+    } catch {
+      setDeleteError("Das Ereignis konnte nicht gelöscht werden.");
+    }
   }
 
   // 24 Stunden
@@ -129,8 +146,8 @@ function Kalender() {
 
   weekStart.setDate(
     weekStart.getDate() -
-      (weekStart.getDay() || 7) +
-      1
+    (weekStart.getDay() || 7) +
+    1
   );
 
   // Wochentage berechnen
@@ -152,8 +169,8 @@ function Kalender() {
 
   thursday.setDate(
     thursday.getDate() +
-      4 -
-      (thursday.getDay() || 7)
+    4 -
+    (thursday.getDay() || 7)
   );
 
   const yearStart = new Date(
@@ -290,83 +307,116 @@ function Kalender() {
                   >
                     <strong>{ev.name}</strong>
                     <span>{timeRange}</span>
+                    {canDeleteEvent(selectedDate, ev.end_time) && (
+                      <button
+                        type="button"
+                        className="kalender-event-settings"
+                        aria-label={`Aktionen für ${ev.name}`}
+                        onClick={() => setActiveEvent(ev)}
+                      >
+                        ⚙
+                      </button>
+                    )}
                   </div>
                 );
               })}
+              {activeEvent && (
+                <div
+                  className="kalender-actions-menu"
+                  style={{
+                    top: `${toMinutes(activeEvent.start_time) + 28}px`,
+                  }}
+                >
+                  <div className="kalender-actions-header">
+                    <strong>Ereignis-Aktionen</strong>
+
+                    <button
+                      type="button"
+                      aria-label="Menü schließen"
+                      onClick={() => setActiveEvent(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="kalender-delete-action"
+                    onClick={handleDelete}
+                  >
+                    🗑 Ereignis löschen
+                    <small>(nur für diesen Tag)</small>
+                  </button>
+                  {deleteError && <p className="kalender-delete-error">{deleteError}</p>}
+                </div>
+              )}
             </div>
 
           </div>
 
         </div>
 
-      ) : (
+            ) : (
+        <>
+          {/* Stresstoleranz-Anzeige (#192 AK4) */}
+          <StressShield
+            value={stressTolerance?.value}
+            max={stressTolerance?.max ?? 100}
+          />
 
-        /* WOCHENANSICHT */
-        <div className="kalender-week-grid">
+          {/* WOCHENANSICHT */}
+          <div className="kalender-week-grid">
 
-          {/* Uhrzeiten */}
-          <div className="kalender-week-times">
-            {hours.map((hour) => (
-              <div
-                className="kalender-hour"
-                key={hour}
-              >
-                {String(hour).padStart(2, "0")}:00
-              </div>
-            ))}
+            {/* Uhrzeiten */}
+            <div className="kalender-week-times">
+              {hours.map((hour) => (
+                <div
+                  className="kalender-hour"
+                  key={hour}
+                >
+                  {String(hour).padStart(2, "0")}:00
+                </div>
+              ))}
+            </div>
+
+            {/* Wochentage */}
+            {weekDays.map((day) => {
+              const dayDate = toDateStr(day.date);
+
+              return (
+                <div
+                  className="kalender-week-column"
+                  key={dayDate}
+                >
+                  <div className="kalender-week-heading">
+                    <strong>{day.name}</strong>
+                    <span>{day.date.toLocaleDateString("de-DE")}</span>
+
+                    {/* Plus-Button */}
+                    <button
+                      type="button"
+                      onClick={() => toggleEventMenu(dayDate)}
+                      aria-label={`Ereignis am ${day.name} hinzufügen`}
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  {/* Zeitleiste */}
+                  <div className="kalender-week-timeline">
+                    {hours.map((hour) => (
+                      <div
+                        className="kalender-hour-line"
+                        key={hour}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
           </div>
-
-          {/* Wochentage */}
-          {weekDays.map((day) => {
-            const dayDate = toDateStr(day.date);
-
-            return (
-              <div
-                className="kalender-week-column"
-                key={dayDate}
-              >
-
-                <div className="kalender-week-heading">
-
-                  <strong>{day.name}</strong>
-
-                  <span>
-                    {day.date.toLocaleDateString(
-                      "de-DE"
-                    )}
-                  </span>
-
-                  {/* Plus-Button */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toggleEventMenu(dayDate)
-                    }
-                    aria-label={
-                      `Ereignis am ${day.name} hinzufügen`
-                    }
-                  >
-                    +
-                  </button>
-
-                </div>
-
-                {/* Zeitleiste */}
-                <div className="kalender-week-timeline">
-                  {hours.map((hour) => (
-                    <div
-                      className="kalender-hour-line"
-                      key={hour}
-                    />
-                  ))}
-                </div>
-
-              </div>
-            );
-          })}
-
-        </div>
-
+        </>
       )}
 
     </div>

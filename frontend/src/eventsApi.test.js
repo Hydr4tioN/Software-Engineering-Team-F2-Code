@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getStressTolerance } from "./eventsApi";
+import { getStressTolerance, deleteOccurrence } from "./eventsApi";
 
 // Supabase wird ersetzt: eingeloggt mit festem Test-Token
 vi.mock("./supabaseClient", () => ({
@@ -33,5 +33,33 @@ describe("getStressTolerance (#200)", () => {
     vi.stubGlobal("fetch", respond(500, { message: "Internal Server Error" }));
 
     await expect(getStressTolerance("2026-11-18")).rejects.toThrow();
+  });
+});
+
+// Ereignis löschen (#192)
+describe("deleteOccurrence (#192)", () => {
+  it("ruft DELETE mit Termin-ID, Datum und Token auf", async () => {
+    // 204 = Erfolg ohne Inhalt, json() schlägt deshalb fehl
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: () => Promise.reject(new Error("kein Inhalt")),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await deleteOccurrence("occ-1", "2026-12-10");
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:3000/api/events/occurrences/occ-1?date=2026-12-10");
+    expect(options.method).toBe("DELETE");
+    expect(options.headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("Backend-Fehler → wirft, damit das Ereignis nicht aus der Liste verschwindet", async () => {
+    vi.stubGlobal("fetch", respond(403, { message: "Abgeschlossene Ereignisse können nicht gelöscht werden." }));
+
+    await expect(deleteOccurrence("occ-1", "2026-12-10")).rejects.toThrow(
+      "Abgeschlossene Ereignisse können nicht gelöscht werden.",
+    );
   });
 });
