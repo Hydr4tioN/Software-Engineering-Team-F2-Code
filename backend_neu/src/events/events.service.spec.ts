@@ -57,10 +57,6 @@ class FakeEventRepository implements EventRepository {
     ];
   }
 
-  async findEventById(eventId: string): Promise<{ id: string; type: string } | null> {
-    if (!this.existingEventIds.has(eventId)) return null;
-    return { id: eventId, type: 'normal' };
-  }
 
   async findOccurrenceById(): Promise<any | null> {
     return null;
