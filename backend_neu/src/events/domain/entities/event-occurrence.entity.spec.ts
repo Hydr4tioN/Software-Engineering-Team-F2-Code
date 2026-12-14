@@ -1,4 +1,4 @@
-import { EventOccurrence } from './event.entity';
+import { EventOccurrence } from './event-occurrence.entity';
 import { DomainError } from '../errors/domain.error';
 
 describe('EventOccurrence Entity', () => {

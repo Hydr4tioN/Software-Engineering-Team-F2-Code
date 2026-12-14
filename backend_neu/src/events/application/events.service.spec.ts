@@ -4,8 +4,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { EventsService } from './events.service';
-import { EventRepository } from './event.repository';
+import { EventsService } from './application/events.service';
+import { EventRepository } from './domain/event.repository';
 import { EventOccurrence } from './entities/event.entity';
 import { LoadHistoryRepository } from '../load-history/load-history.repository';
 import { NewLoadRating } from '../load-history/load-history.types';

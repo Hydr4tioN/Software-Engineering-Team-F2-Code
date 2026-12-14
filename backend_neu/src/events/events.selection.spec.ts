@@ -7,7 +7,7 @@ import {
 } from '@jest/globals';
 
 import { InternalServerErrorException } from '@nestjs/common';
-import { EventsService } from './events.service';
+import { EventsService } from './application/events.service';
 
 describe('EventsService - Auswahlmenü', () => {
   const service = new EventsService();

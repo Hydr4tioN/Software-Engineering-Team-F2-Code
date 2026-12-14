@@ -1,5 +1,5 @@
 import { ScheduleClashPolicy } from './schedule-clash.policy';
-import { EventOccurrence } from '../entities/event.entity';
+import { EventOccurrence } from '../entities/event-occurrence.entity';
 
 describe('ScheduleClashPolicy', () => {
   const existingRecords: EventOccurrence[] = [

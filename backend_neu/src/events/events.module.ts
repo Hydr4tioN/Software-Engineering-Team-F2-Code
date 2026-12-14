@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { EventsController } from './events.controller';
-import { EventsService } from './events.service';
-import { SupabaseEventRepository } from './supabase-event.repository';
-import { EventRepository } from './event.repository';
+import { EventsService } from './application/events.service';
+import { SupabaseEventRepository } from './infrastructure/supabase-event.repository';
+import { EventRepository } from './domain/event.repository';
 import { LoadHistoryModule } from '../load-history/load-history.module';
 
 @Module({

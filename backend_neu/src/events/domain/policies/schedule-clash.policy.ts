@@ -1,4 +1,4 @@
-import { EventOccurrence } from '../entities/event.entity';
+import { EventOccurrence } from '../entities/event-occurrence.entity';
 
 export class ScheduleClashPolicy {
   static hasClash(

@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException, InternalServerErrorException } from '@nestjs/common';
-import { EventsService } from './events.service';
-import { EventRepository } from './event.repository';
+import { EventsService } from './application/events.service';
+import { EventRepository } from './domain/event.repository';
 
 describe('EventsService - Ereignis löschen (#192)', () => {
     it('sollte einen zukünftigen einmaligen Termin löschen', async () => {

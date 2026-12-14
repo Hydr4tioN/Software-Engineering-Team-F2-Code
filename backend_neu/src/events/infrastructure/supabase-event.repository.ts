@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { EventRepository } from './event.repository';
+import { EventRepository } from '../domain/event.repository';
 import { EventOccurrence } from './entities/event.entity';
 
 // "Adapter" 

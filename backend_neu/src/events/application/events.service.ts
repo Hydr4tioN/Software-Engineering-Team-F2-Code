@@ -6,12 +6,12 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { DomainError } from './errors/domain.error';
-import { EventRepository } from './event.repository';
+import { DomainError } from '../domain/errors/domain.error';
+import { EventRepository } from '../domain/event.repository';
 import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
-import { EventOccurrence } from './entities/event.entity';
-import { ScheduleClashPolicy } from './policies/schedule-clash.policy';
-import { LoadHistoryRepository } from '../load-history/load-history.repository';
+import { EventOccurrence } from '../domain/entities/event-occurrence.entity';
+import { ScheduleClashPolicy } from '../domain/policies/schedule-clash.policy';
+import { LoadHistoryRepository } from '../../load-history/load-history.repository';
 
 @Injectable()
 export class EventsService {

@@ -14,8 +14,8 @@ import {
 } from '@nestjs/common';
 
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
-import { EventsService } from './events.service';
-import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
+import { EventsService } from './application/events.service';
+import { CreateEventOccurrenceDto } from './application/dto/create-event-occurrence.dto';
 
 @Controller('api/events')
 @UseGuards(SupabaseAuthGuard)
