@@ -19,7 +19,7 @@ export class SupabaseStressToleranceDataSource implements StressToleranceDataSou
     // Einmalige Termine an diesem Datum ODER wöchentliche Termine an diesem Wochentag
     const { data, error } = await client
       .from("event_occurrences")
-       .select("id, event_id, start_time, end_time, events(id, name)")
+      .select("id, event_id, start_time, end_time, events(id, name, type)")
       .eq("user_id", userId)
       .or(
         `event_date.eq.${date},and(repeat.eq.true,weekday.eq.${isoWeekday(date)})`,
@@ -37,7 +37,7 @@ export class SupabaseStressToleranceDataSource implements StressToleranceDataSou
       eventId: row.event_id,
       eventName: row.events?.name ?? "",
       // TODO(#201): Spalte is_static gibt es in der DB noch nicht → vorerst nie statisch
-      isStatic: false,
+      isStatic: row.events?.type === "statisch",
       startTime: row.start_time,
       endTime: row.end_time,
     }));
