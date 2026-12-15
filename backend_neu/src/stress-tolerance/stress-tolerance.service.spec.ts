@@ -6,6 +6,8 @@ import {
   DayOccurrence,
   StressToleranceDataSource,
 } from "./stress-tolerance.types";
+import { loadValuesForDay } from "./stress-tolerance.day";
+import { calculateStressTolerance } from "./stress-tolerance.policy";
 
 /**
  * Fake-Adapter für Unit-Tests.
@@ -283,5 +285,98 @@ describe("Tages-Hilfsfunktionen", () => {
 
     // Sonntag = 7
     expect(isoWeekday("2026-11-22")).toBe(7);
+  });
+});
+
+
+
+/**
+ * User Story #201
+ * Zusätzliche Grenzwerttests aus dem Code-Review.
+ *
+ * Fachliche Regel:
+ * Statische Ereignisse haben immer den Belastungsgrad
+ * "Leicht" = -10 Punkte pro Stunde.
+ *
+ * Rundungsregel des Product Owners:
+ * Ab 0,5 wird vom Betrag her aufgerundet.
+ *
+ * Anfangswert der Stresstoleranz: 100 Punkte.
+ */
+
+describe("User Story #201 - Grenzwerttests S1 bis S3", () => {
+  /**
+   * Erstellt einen statischen Ereignistermin.
+   * Alle erforderlichen Felder sind vorbelegt.
+   */
+  function createStaticOccurrence(
+    startTime: string,
+    endTime: string,
+  ): DayOccurrence {
+    return {
+      occurrenceId: "test-occurrence-201",
+      eventId: "test-event-201",
+      eventName: "Lehrveranstaltung",
+      isStatic: true,
+      startTime,
+      endTime,
+    };
+  }
+
+  /**
+   * Berechnet die Stresstoleranz eines Tages
+   * mit genau einem statischen Termin.
+   */
+  function calculateForStaticEvent(
+    startTime: string,
+    endTime: string,
+  ): number {
+    const occurrences: DayOccurrence[] = [
+      createStaticOccurrence(startTime, endTime),
+    ];
+
+    const loadValues = loadValuesForDay(
+      occurrences,
+      new Map<string, number>(),
+    );
+
+    return calculateStressTolerance(loadValues);
+  }
+
+  // S1: 20 Minuten = -3,333... Punkte
+  // Nach Rundung: -3
+  // Erwartete Stresstoleranz: 100 - 3 = 97
+  it("S1: rundet 20 Minuten auf -3 Belastungspunkte", () => {
+    const result = calculateForStaticEvent(
+      "08:00",
+      "08:20",
+    );
+
+    expect(result).toBe(97);
+  });
+
+  // S2: 45 Minuten = -7,5 Punkte
+  // Nach Rundung: -8
+  // Erwartete Stresstoleranz: 100 - 8 = 92
+  it("S2: rundet 45 Minuten auf -8 Belastungspunkte", () => {
+    const result = calculateForStaticEvent(
+      "08:00",
+      "08:45",
+    );
+
+    expect(result).toBe(92);
+  });
+
+  // S3: Supabase liefert Uhrzeiten mit Sekunden
+  // 08:00:00 bis 13:30:00 = 5,5 Stunden
+  // Belastung: -55
+  // Erwartete Stresstoleranz: 45
+  it("S3: verarbeitet Supabase-Uhrzeiten mit Sekunden", () => {
+    const result = calculateForStaticEvent(
+      "08:00:00",
+      "13:30:00",
+    );
+
+    expect(result).toBe(45);
   });
 });
