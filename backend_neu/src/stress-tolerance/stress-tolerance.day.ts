@@ -37,7 +37,9 @@ export function staticLoadValue(
     throw new Error("Ungültiger Zeitabschnitt");
   }
 
-  return -(durationMinutes / 60) * 10;
+  const load = -(durationMinutes / 60) * 10;
+
+return Math.sign(load) * Math.round(Math.abs(load));
 }
 
 /**
