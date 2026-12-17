@@ -1,3 +1,5 @@
+import { berlinDateTime } from '../../../load-history/berlin-day';
+import { occursOn } from '../../../load-history/load-history.policy';
 import { HistoryOccurrence } from '../../../load-history/load-history.types';
 
 /**
@@ -20,10 +22,28 @@ export interface RatableOccurrence extends HistoryOccurrence {
 /** PO (17.11.): Nach Ende des Termins hat man 24 Stunden zum Neubewerten. */
 export const RATING_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Darf die Ausführung des Termins am Kalendertag `date` jetzt bewertet werden?
+ * Reihenfolge: statisch → findet an dem Tag statt → Ende ≤ jetzt < Ende + 24 h.
+ */
 export function checkRatingWindow(
-  _occurrence: RatableOccurrence,
-  _date: string,
-  _now: Date,
+  occurrence: RatableOccurrence,
+  date: string,
+  now: Date,
 ): RatingWindowResult {
-  throw new Error('TODO #203: checkRatingWindow');
+  if (occurrence.isStatic) {
+    return { ok: false, reason: 'STATIC' };
+  }
+  if (!occursOn(occurrence, date)) {
+    return { ok: false, reason: 'NOT_ON_DATE' };
+  }
+
+  const occurrenceEnd = berlinDateTime(date, occurrence.endTime);
+  if (now.getTime() < occurrenceEnd.getTime()) {
+    return { ok: false, reason: 'NOT_ENDED' };
+  }
+  if (now.getTime() >= occurrenceEnd.getTime() + RATING_WINDOW_MS) {
+    return { ok: false, reason: 'WINDOW_CLOSED' };
+  }
+  return { ok: true, occurrenceEnd };
 }
