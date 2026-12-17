@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -7,12 +6,31 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DomainError } from '../domain/errors/domain.error';
-import { EventRepository } from '../domain/event.repository';
+import {
+  EventOccurrenceRecord,
+  EventRepository,
+  EventWithOccurrencesRecord,
+} from '../domain/event.repository';
 import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
 import { EventOccurrence } from '../domain/entities/event-occurrence.entity';
 import { ScheduleClashPolicy } from '../domain/policies/schedule-clash.policy';
 import { LoadHistoryRepository } from '../../load-history/load-history.repository';
 
+/**
+ * Ergebnis für das Ereignis-Auswahlmenü.
+ * Die Ereignisse werden nach ihrem Typ in statische und normale Ereignisse aufgeteilt.
+ */
+export interface EventSelectionResult {
+  staticEvents: { id: string; name: string }[];
+  normalEvents: { id: string; name: string }[];
+}
+
+/**
+ * Service zur Verwaltung von Ereignissen und ihren Terminen.
+ *
+ * Koordiniert die Domain-Logik und die Repository-Aufrufe.
+ * Die eigentliche Datenbankkommunikation wird an die Repository-Adapter delegiert.
+ */
 @Injectable()
 export class EventsService {
   constructor(
@@ -20,14 +38,24 @@ export class EventsService {
     private readonly loadHistory: LoadHistoryRepository,
   ) {}
 
-  // Ereignis zu einem Datum oder Wochentag hinzufügen
+  /**
+   * Fügt einem bestimmten Datum oder Wochentag einen neuen Ereignistermin hinzu.
+   *
+   * Ablauf:
+   * 1. Prüfen, ob das Ereignis existiert.
+   * 2. Eine neue Domain-Entity erstellen und validieren.
+   * 3. Bereits vorhandene Termine laden.
+   * 4. Zeitliche Überschneidungen überprüfen.
+   * 5. Den neuen Termin speichern.
+   * 6. Bei normalen Ereignissen die erste Bewertung in der Belastungshistorie speichern.
+   */
   async addOccurrence(
     supabase: any,
     userId: string,
     eventId: string,
     dto: CreateEventOccurrenceDto,
   ) {
-    // Prüfen, ob das Ereignis existiert
+    // Prüfen, ob das Ereignis in der Datenbank existiert.
     const event = await this.eventRepo.findEventById(
       eventId,
       supabase,
@@ -38,39 +66,37 @@ export class EventsService {
         'Ereignis nicht gefunden.',
       );
     }
-    const loadValue = this.resolveLoadValue(event.type, dto.loadValue);
 
+    // Die neue Domain-Entity erstellen.
+    // Dabei werden die übergebenen Daten durch die Domain-Logik validiert.
     let newOccurrence: EventOccurrence;
-
     try {
-      newOccurrence = new EventOccurrence(
+      newOccurrence = EventOccurrence.create({
         eventId,
         userId,
-        dto.startTime,
-        dto.endTime,
-        dto.eventDate,
-        dto.weekday,
-        loadValue
-      );
-   } catch (error: any) {
+        eventType: event.type,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        eventDate: dto.eventDate,
+        weekday: dto.weekday,
+        requestedLoadValue: dto.loadValue,
+      });
+    } catch (error) {
+      // Domain-Validierungsfehler in eine HTTP-Bad-Request-Antwort umwandeln.
       if (error instanceof DomainError) {
         throw new BadRequestException(error.message);
       }
-      const message =
-        typeof error?.message === 'string'
-          ? error.message.replace('DOMAIN_ERROR: ', '')
-          : 'Ungültige Ereignisdaten.';
-      throw new BadRequestException(message);
+      throw error;
     }
 
-    // Bereits vorhandene Ereignistermine laden
+    // Bereits vorhandene Ereignistermine des Benutzers laden.
     const existingOccurrences =
       await this.eventRepo.getOccurrencesByUser(
         userId,
         supabase,
       );
 
-    // Überschneidungen überprüfen
+    // Prüfen, ob sich der neue Termin zeitlich mit einem bestehenden Termin überschneidet.
     if (
       ScheduleClashPolicy.hasClash(
         newOccurrence,
@@ -82,21 +108,30 @@ export class EventsService {
       );
     }
 
-    // Ereignistermin speichern
-    const saved = await this.eventRepo.saveOccurrence(
+    // Den neuen Ereignistermin in der Datenbank speichern.
+    const savedOccurrence = await this.eventRepo.saveOccurrence(
       newOccurrence,
       supabase,
     );
 
-    // Erste Bewertung in die Belastungshistorie schreiben (#240)
-    if (event.type !== 'statisch' && loadValue !== undefined && loadValue !== null) {
+    // Bei normalen Ereignissen die erste Bewertung in die Belastungshistorie übernehmen.
+    // Statische Ereignisse besitzen keinen individuellen Belastungswert.
+    if (event.type !== 'statisch' && newOccurrence.loadValue !== null) {
       try {
         await this.loadHistory.append(
-          { userId, eventId, occurrenceId: saved?.id ?? null, grade: loadValue },
+          {
+            userId,
+            eventId,
+            occurrenceId: savedOccurrence.id ?? null,
+            grade: newOccurrence.loadValue,
+          },
           supabase,
         );
       } catch (error) {
-        // Bewusste technische Schuld (DIA #240): zwei Inserts ohne Transaktion
+        // Bewusste technische Schuld (DIA #240):
+        // Beide Datenbankoperationen werden derzeit ohne gemeinsame Transaktion ausgeführt.
+        // Dadurch kann der Termin bereits gespeichert sein, obwohl das Speichern
+        // der Belastungshistorie fehlschlägt.
         console.error('[load-history] Erste Bewertung nicht gespeichert:', error);
         throw new InternalServerErrorException(
           'Der Termin wurde gespeichert, die Belastung aber nicht.',
@@ -104,46 +139,30 @@ export class EventsService {
       }
     }
 
-    return saved;
+    return savedOccurrence;
   }
 
-  // Ereignisse für das Auswahlmenü laden (#193)
+  /**
+   * Lädt alle Ereignisse für das Auswahlmenü.
+   *
+   * Die Ereignisse werden anhand ihres Typs in zwei Gruppen aufgeteilt:
+   * statische Ereignisse und normale Ereignisse.
+   */
   async findForSelection(
     supabase: any,
     _userId: string,
-  ) {
-    const { data, error } = await supabase
-      .from('events')
-      .select('id, name, type')
-      .order('name', { ascending: true });
+  ): Promise<EventSelectionResult> {
+    const events = await this.eventRepo.findSelectableEvents(supabase);
 
-    if (error) {
-      throw new InternalServerErrorException(
-        'Die Ereignisse konnten nicht geladen werden.',
-      );
-    }
-
-    const events = data ?? [];
-
-    // Statische Ereignisse
+    // Statische Ereignisse für das Auswahlmenü zusammenstellen.
     const staticEvents = events
-      .filter(
-        (event: any) => event.type === 'statisch',
-      )
-      .map((event: any) => ({
-        id: event.id,
-        name: event.name,
-      }));
+      .filter((event) => event.type === 'statisch')
+      .map(({ id, name }) => ({ id, name }));
 
-    // Normale Ereignisse
+    // Normale Ereignisse für das Auswahlmenü zusammenstellen.
     const normalEvents = events
-      .filter(
-        (event: any) => event.type === 'normal',
-      )
-      .map((event: any) => ({
-        id: event.id,
-        name: event.name,
-      }));
+      .filter((event) => event.type === 'normal')
+      .map(({ id, name }) => ({ id, name }));
 
     return {
       staticEvents,
@@ -151,69 +170,64 @@ export class EventsService {
     };
   }
 
-  // Alle Ereignisse des Benutzers laden
+  /**
+   * Lädt alle Ereignisse eines Benutzers einschließlich ihrer zugehörigen Termine.
+   */
   async findAll(
     supabase: any,
     userId: string,
-  ) {
-    return await this.eventRepo.findAllEvents(
-      userId,
-      supabase,
-    );
+  ): Promise<EventWithOccurrencesRecord[]> {
+    return this.eventRepo.findAllEvents(userId, supabase);
   }
 
-    // Ereignistermin löschen (#192)
+  /**
+   * Löscht einen einzelnen Ereignistermin.
+   *
+   * Ablauf:
+   * 1. Den Termin anhand seiner ID und der Benutzer-ID suchen.
+   * 2. Prüfen, ob der Termin gelöscht werden darf.
+   * 3. Den Termin aus der Datenbank löschen.
+   */
   async deleteOccurrence(
     supabase: any,
     userId: string,
     occurrenceId: string,
     date: string,
+    now: Date = new Date(),
   ): Promise<void> {
-
+    // Den gewünschten Ereignistermin laden.
     const occurrence = await this.eventRepo.findOccurrenceById(
       occurrenceId,
       userId,
       supabase,
     );
 
-    if (!occurrence || occurrence.user_id !== userId) {
-      throw new NotFoundException(
-        'Ereignistermin nicht gefunden.',
-      );
+    // Prüfen, ob der Termin existiert und dem Benutzer gehört.
+    if (!occurrence || occurrence.userId !== userId) {
+      throw new NotFoundException('Ereignistermin nicht gefunden.');
     }
 
-    if (occurrence.repeat) {
-      throw new BadRequestException(
-        'Wiederkehrende Ereignisse können derzeit nicht gelöscht werden.',
-      );
+    try {
+      // Die Domain-Entity entscheidet, ob der Termin gelöscht werden darf.
+      occurrence.ensureCanBeDeleted(date, now);
+    } catch (error) {
+      // Domain-Validierungsfehler in eine HTTP-Bad-Request-Antwort umwandeln.
+      if (error instanceof DomainError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
     }
 
-    if (occurrence.event_date !== date) {
-      throw new BadRequestException(
-        'Das Datum stimmt nicht mit dem Ereignistermin überein.',
-      );
-    }
-
-    const eventEnd = new Date(
-      `${occurrence.event_date}T${occurrence.end_time}`,
-    );
-
-    if (
-      Number.isNaN(eventEnd.getTime()) ||
-      new Date() >= eventEnd
-    ) {
-      throw new BadRequestException(
-        'Abgeschlossene Ereignisse können nicht gelöscht werden.',
-      );
-    }
-
-    await this.eventRepo.deleteOccurrence(
+    // Den Termin nach erfolgreicher Domain-Prüfung aus der Datenbank löschen.
+    const wasDeleted = await this.eventRepo.deleteOccurrence(
       occurrenceId,
       userId,
       supabase,
     );
-  }
-    private resolveLoadValue(type: string, requested?: number | null) {
-    return type === 'statisch' ? 3 : requested;
+
+    // Falls kein Datensatz gelöscht wurde, wird ein Not-Found-Fehler ausgelöst.
+    if (!wasDeleted) {
+      throw new NotFoundException('Ereignistermin nicht gefunden.');
+    }
   }
 }

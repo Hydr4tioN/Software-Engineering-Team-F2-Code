@@ -5,6 +5,7 @@ import { SupabaseEventRepository } from './infrastructure/supabase-event.reposit
 import { EventRepository } from './domain/event.repository';
 import { LoadHistoryModule } from '../load-history/load-history.module';
 
+/** Verbindet Port (`EventRepository`) per Dependency Injection mit dem Supabase-Adapter. */
 @Module({
   imports: [LoadHistoryModule],
   controllers: [EventsController],
