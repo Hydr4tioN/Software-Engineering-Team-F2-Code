@@ -1,113 +1,210 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { EventRepository } from '../domain/event.repository';
-import { EventOccurrence } from './entities/event.entity';
 
-// "Adapter" 
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { SupabaseClient } from '@supabase/supabase-js';
+import { EventRepository } from '../domain/event.repository';
+import { EventOccurrence } from '../domain/entities/event-occurrence.entity';
+import {
+  EventOccurrenceRow,
+  EventSummaryRow,
+  EventWithOccurrencesRow,
+  OccurrenceDomainRow,
+  SelectableEventRow,
+  SupabaseResult,
+} from './supabase-event.types';
+
+/**
+ * Enthält die Spalten, die für die Verarbeitung einer EventOccurrence
+ * aus der Datenbank benötigt werden.
+ */
+const OCCURRENCE_COLUMNS =
+  'id, event_id, user_id, event_date, weekday, start_time, end_time, repeat, load_value';
+
+/**
+ * Supabase-Adapter für das EventRepository.
+ *
+ * Implementiert den Repository-Port aus der Domain-Schicht
+ * und übernimmt die Kommunikation mit der Supabase-Datenbank.
+ */
 @Injectable()
 export class SupabaseEventRepository implements EventRepository {
 
-  async checkEventExists(eventId: string, supabase: any): Promise<boolean> {
-    const { data: event, error } = await supabase
+  /**
+   * Lädt alle Ereignisse, die dem Benutzer zur Auswahl angeboten werden.
+   * Die Ergebnisse werden alphabetisch nach dem Namen sortiert.
+   */
+  async findSelectableEvents(
+    supabase: SupabaseClient,
+  ): Promise<SelectableEventRow[]> {
+    const { data: selectableRows, error } = (await supabase
       .from('events')
-      .select('id')
-      .eq('id', eventId)
-      .maybeSingle();
+      .select('id, name, type')
+      .order('name', { ascending: true })) as SupabaseResult<
+      SelectableEventRow[]
+    >;
 
-    if (error) throw new InternalServerErrorException('Das Ereignis konnte nicht überprüft werden.');
-    return !!event;
+    if (error) {
+      throw new InternalServerErrorException(
+        'Die Ereignisse konnten nicht geladen werden.',
+      );
+    }
+
+    return selectableRows ?? [];
   }
 
-    async findEventById(eventId: string, supabase: any): Promise<{ id: string; type: string } | null> {
-    const { data, error } = await supabase
+  /**
+   * Sucht ein Ereignis anhand seiner ID.
+   * Gibt null zurück, wenn kein passendes Ereignis gefunden wurde.
+   */
+  async findEventById(
+    eventId: string,
+    supabase: SupabaseClient,
+  ): Promise<EventSummaryRow | null> {
+    const { data: eventRow, error } = (await supabase
       .from('events')
       .select('id, type')
       .eq('id', eventId)
-      .maybeSingle();
-
-    if (error) throw new InternalServerErrorException('Das Ereignis konnte nicht überprüft werden.');
-    return data ?? null;
-  }
-
-  async getOccurrencesByUser(userId: string, supabase: any): Promise<any[]> {
-    const { data, error } = await supabase
-      .from('event_occurrences')
-      .select('id, event_date, weekday, start_time, end_time, repeat, load_value')
-      .eq('user_id', userId);
+      .maybeSingle()) as SupabaseResult<EventSummaryRow>;
 
     if (error) {
-      throw new InternalServerErrorException('Die Terminprüfung ist fehlgeschlagen.');
+      throw new InternalServerErrorException(
+        'Das Ereignis konnte nicht überprüft werden.',
+      );
     }
 
-    return (data || [])
-      .map((row: any) => this.toDomain(row, userId))
-      .filter((occ: EventOccurrence | null): occ is EventOccurrence => occ !== null);
+    return eventRow;
   }
 
-  
-  private toDomain(row: any, userId: string): EventOccurrence | null {
+  /**
+   * Lädt alle Ereignistermine eines bestimmten Benutzers.
+   * Die Datenbankeinträge werden anschließend in Domain-Entities umgewandelt.
+   */
+  async getOccurrencesByUser(
+    userId: string,
+    supabase: SupabaseClient,
+  ): Promise<EventOccurrence[]> {
+    const { data: occurrenceRows, error } = (await supabase
+      .from('event_occurrences')
+      .select(OCCURRENCE_COLUMNS)
+      .eq('user_id', userId)) as SupabaseResult<OccurrenceDomainRow[]>;
+
+    if (error) {
+      throw new InternalServerErrorException(
+        'Die Terminprüfung ist fehlgeschlagen.',
+      );
+    }
+
+    return (occurrenceRows ?? []).map((row) => this.toDomain(row, userId));
+  }
+
+  /**
+   * Wandelt einen Datenbankdatensatz in eine Domain-Entity um.
+   *
+   * Die Uhrzeiten werden auf das Format HH:mm gekürzt.
+   * Falls die Benutzer-ID im Datensatz fehlt, wird die übergebene
+   * Benutzer-ID als Ersatz verwendet.
+   *
+   * Ungültige Daten werden protokolliert und als interner Serverfehler behandelt.
+   */
+  private toDomain(
+    row: OccurrenceDomainRow,
+    fallbackUserId: string,
+  ): EventOccurrence {
     try {
-      const startTime = row.start_time?.slice(0, 5);
-      const endTime = row.end_time?.slice(0, 5);
+      const startTime = row.start_time.slice(0, 5);
+      const endTime = row.end_time.slice(0, 5);
 
       return new EventOccurrence(
         row.event_id,
-        userId,
+        row.user_id ?? fallbackUserId,
         startTime,
         endTime,
-        row.event_date ?? undefined,
-        row.weekday ?? undefined,
+        row.event_date ?? null,
+        row.weekday ?? null,
+        row.load_value ?? null,
+        row.id,
       );
     } catch (error) {
-      console.warn(`Ungültige Termindaten in DB übersprungen (id: ${row?.id}):`, error);
-      return null;
+      console.error(`Ungültige Termindaten in DB (id: ${row?.id}):`, error);
+      throw new InternalServerErrorException(
+        'Gespeicherte Termindaten sind ungültig.',
+      );
     }
   }
 
-  async saveOccurrence(occurrence: EventOccurrence, supabase: any): Promise<any> {
-    const { data, error } = await supabase
+  /**
+   * Speichert einen neuen Ereignistermin in der Datenbank.
+   * Gibt den neu gespeicherten Datenbankdatensatz zurück.
+   */
+  async saveOccurrence(
+    occurrence: EventOccurrence,
+    supabase: SupabaseClient,
+  ): Promise<EventOccurrenceRow> {
+    const { data: insertedRow, error } = (await supabase
       .from('event_occurrences')
       .insert({
         event_id: occurrence.eventId,
         user_id: occurrence.userId,
-        event_date: occurrence.eventDate || null,
-        weekday: occurrence.weekday || null,
+        event_date: occurrence.eventDate ?? null,
+        weekday: occurrence.weekday ?? null,
         start_time: occurrence.startTime,
         end_time: occurrence.endTime,
         repeat: occurrence.isRepeat,
-        load_value: occurrence.loadValue,
+        load_value: occurrence.loadValue ?? null,
       })
       .select()
-      .single();
+      .single()) as SupabaseResult<EventOccurrenceRow>;
 
-    if (error) throw new InternalServerErrorException('Der Ereignistermin konnte nicht erstellt werden.');
-    return data;
+    if (error || !insertedRow) {
+      throw new InternalServerErrorException(
+        'Der Ereignistermin konnte nicht erstellt werden.',
+      );
+    }
+
+    return insertedRow;
   }
 
-  async findAllEvents(userId: string, supabase: any): Promise<any[]> {
-    const { data, error } = await supabase
-      .from('events') 
+  /**
+   * Lädt alle Ereignisse eines Benutzers einschließlich ihrer zugehörigen Termine.
+   * Die Ereignisse werden nach ihrem Erstellungsdatum absteigend sortiert.
+   */
+  async findAllEvents(
+    userId: string,
+    supabase: SupabaseClient,
+  ): Promise<EventWithOccurrencesRow[]> {
+    const { data: eventRows, error } = (await supabase
+      .from('events')
       .select('*, event_occurrences(*)')
-      .eq('event_occurrences.user_id', userId) 
-      .order('created_at', { ascending: false });
+      .eq('event_occurrences.user_id', userId)
+      .order('created_at', { ascending: false })) as SupabaseResult<
+      EventWithOccurrencesRow[]
+    >;
 
     if (error) {
-      throw new InternalServerErrorException('Die Ereignisse konnten nicht geladen werden.');
+      throw new InternalServerErrorException(
+        'Die Ereignisse konnten nicht geladen werden.',
+      );
     }
-    return data || [];
+
+    return eventRows ?? [];
   }
 
-    // Ereignistermin suchen (#192)
+  /**
+   * Sucht einen einzelnen Ereignistermin anhand seiner ID und der Benutzer-ID.
+   * Gibt null zurück, wenn kein passender Datensatz gefunden wurde.
+   *
+   * Die gefundene Datenbankzeile wird in eine Domain-Entity umgewandelt.
+   */
   async findOccurrenceById(
     occurrenceId: string,
     userId: string,
-    supabase: any,
-  ): Promise<any | null> {
-    const { data, error } = await supabase
+    supabase: SupabaseClient,
+  ): Promise<EventOccurrence | null> {
+    const { data: occurrenceRow, error } = (await supabase
       .from('event_occurrences')
-      .select('*')
+      .select(OCCURRENCE_COLUMNS)
       .eq('id', occurrenceId)
       .eq('user_id', userId)
-      .maybeSingle();
+      .maybeSingle()) as SupabaseResult<OccurrenceDomainRow>;
 
     if (error) {
       throw new InternalServerErrorException(
@@ -115,28 +212,34 @@ export class SupabaseEventRepository implements EventRepository {
       );
     }
 
-    return data ?? null;
+    return occurrenceRow ? this.toDomain(occurrenceRow, userId) : null;
   }
 
-  // Einmaligen Ereignistermin löschen (#192)
+  /**
+   * Löscht einen einmaligen Ereignistermin anhand seiner ID und der Benutzer-ID.
+   *
+   * Gibt true zurück, wenn ein Datensatz gelöscht wurde,
+   * andernfalls false.
+   */
   async deleteOccurrence(
     occurrenceId: string,
     userId: string,
-    supabase: any,
-  ): Promise<void> {
-    const { data, error } = await supabase
+    supabase: SupabaseClient,
+  ): Promise<boolean> {
+    const { data: deletedRow, error } = (await supabase
       .from('event_occurrences')
       .delete()
       .eq('id', occurrenceId)
       .eq('user_id', userId)
-      .eq('repeat', false)
       .select('id')
-      .maybeSingle();
+      .maybeSingle()) as SupabaseResult<Pick<EventOccurrenceRow, 'id'>>;
 
-    if (error || !data) {
+    if (error) {
       throw new InternalServerErrorException(
         'Der Ereignistermin konnte nicht gelöscht werden.',
       );
     }
+
+    return Boolean(deletedRow);
   }
 }
