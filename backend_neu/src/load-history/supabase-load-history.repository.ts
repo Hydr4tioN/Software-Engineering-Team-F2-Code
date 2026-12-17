@@ -15,6 +15,7 @@ export class SupabaseLoadHistoryRepository implements LoadHistoryRepository {
       event_id: rating.eventId,
       occurrence_id: rating.occurrenceId,
       grade: rating.grade,
+      occurrence_end: rating.occurrenceEnd ? rating.occurrenceEnd.toISOString() : null, // #203
     });
 
     if (error) {
@@ -26,7 +27,7 @@ export class SupabaseLoadHistoryRepository implements LoadHistoryRepository {
   async findRatingsByUser(userId: string, until: Date, supabase: any): Promise<LoadRating[]> {
     const { data, error } = await supabase
       .from('load_ratings')
-      .select('event_id, grade, rated_at')
+      .select('event_id, grade, rated_at, occurrence_id, occurrence_end')
       .eq('user_id', userId)
       .lt('rated_at', until.toISOString())
       .order('rated_at', { ascending: true });
@@ -40,6 +41,8 @@ export class SupabaseLoadHistoryRepository implements LoadHistoryRepository {
       eventId: row.event_id,
       grade: row.grade,
       ratedAt: new Date(row.rated_at),
+      occurrenceId: row.occurrence_id ?? null, // #203
+      occurrenceEnd: row.occurrence_end ? new Date(row.occurrence_end) : null, // #203
     }));
   }
 
