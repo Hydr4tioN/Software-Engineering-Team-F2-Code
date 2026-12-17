@@ -10,6 +10,13 @@ export interface LoadRating {
   eventId: string;
   grade: number; // Belastungsgrad 1–5 (#202)
   ratedAt: Date;
+  /** Bewerteter Termin (#203); bei der Schätzung beim Anlegen nur informativ. */
+  occurrenceId?: string | null;
+  /**
+   * Ende der bewerteten Terminausführung (#203).
+   * null/undefined = Schätzung beim Anlegen des ersten Termins.
+   */
+  occurrenceEnd?: Date | null;
 }
 
 /** Neue Bewertung, die gespeichert werden soll. */
@@ -18,6 +25,8 @@ export interface NewLoadRating {
   eventId: string;
   occurrenceId: string | null;
   grade: number;
+  /** Ende der bewerteten Terminausführung (#203), null bei der Schätzung. */
+  occurrenceEnd?: Date | null;
 }
 
 /** Termin, so wie ihn die Historie für die Tagesberechnung braucht. */
