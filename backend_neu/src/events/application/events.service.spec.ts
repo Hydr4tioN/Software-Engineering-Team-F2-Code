@@ -4,33 +4,48 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { EventsService } from './application/events.service';
-import { EventRepository } from './domain/event.repository';
-import { EventOccurrence } from './entities/event.entity';
-import { LoadHistoryRepository } from '../load-history/load-history.repository';
-import { NewLoadRating } from '../load-history/load-history.types';
+import { EventsService } from './events.service';
+import {
+  EventOccurrenceRecord,
+  EventRepository,
+  EventSummary,
+  EventWithOccurrencesRecord,
+  SelectableEvent,
+} from '../domain/event.repository';
+import {
+  EventOccurrence,
+  EventType,
+} from '../domain/entities/event-occurrence.entity';
+import { LoadHistoryRepository } from '../../load-history/load-history.repository';
+import {
+  HistoryOccurrence,
+  LoadRating,
+  NewLoadRating,
+} from '../../load-history/load-history.types';
 
 class FakeEventRepository implements EventRepository {
   public existingEventIds = new Set<string>(['ev-1', 'ev-2', 'ev-static']);
-  public eventTypes: Record<string, string> = { 'ev-static': 'statisch' };
+  public eventTypes: Record<string, EventType> = { 'ev-static': 'statisch' };
   public occurrences: EventOccurrence[] = [];
+  public selectableEvents: SelectableEvent[] = [];
   public savedCount = 0;
 
-  async checkEventExists(eventId: string): Promise<boolean> {
-    return this.existingEventIds.has(eventId);
-  }
-
-  // seit PR #32 nutzt der Service findEventById – fehlte im Fake (#240)
-  async findEventById(eventId: string): Promise<{ id: string; type: string } | null> {
+  async findEventById(eventId: string): Promise<EventSummary | null> {
     if (!this.existingEventIds.has(eventId)) return null;
     return { id: eventId, type: this.eventTypes[eventId] ?? 'normal' };
+  }
+
+  async findSelectableEvents(): Promise<SelectableEvent[]> {
+    return this.selectableEvents;
   }
 
   async getOccurrencesByUser(userId: string): Promise<EventOccurrence[]> {
     return this.occurrences.filter((o) => o.userId === userId);
   }
 
-  async saveOccurrence(occurrence: EventOccurrence): Promise<any> {
+  async saveOccurrence(
+    occurrence: EventOccurrence,
+  ): Promise<EventOccurrenceRecord> {
     this.occurrences.push(occurrence);
     this.savedCount++;
     return {
@@ -39,35 +54,47 @@ class FakeEventRepository implements EventRepository {
       user_id: occurrence.userId,
       start_time: occurrence.startTime,
       end_time: occurrence.endTime,
-      event_date: occurrence.eventDate ?? null,
-      weekday: occurrence.weekday ?? null,
+      event_date: occurrence.eventDate,
+      weekday: occurrence.weekday,
       repeat: occurrence.isRepeat,
+      load_value: occurrence.loadValue,
     };
   }
 
-  async findAllEvents(userId: string): Promise<any[]> {
+  async findAllEvents(userId: string): Promise<EventWithOccurrencesRecord[]> {
     return [
       {
         id: 'ev-1',
         name: 'Sport',
-        event_occurrences: this.occurrences.filter(
-          (o) => o.userId === userId && o.eventId === 'ev-1',
-        ),
+        type: 'normal',
+        created_at: null,
+        event_occurrences: this.occurrences
+          .filter((o) => o.userId === userId && o.eventId === 'ev-1')
+          .map((o, index) => ({
+            id: o.id ?? `occ-${index + 1}`,
+            event_id: o.eventId,
+            user_id: o.userId,
+            event_date: o.eventDate,
+            weekday: o.weekday,
+            start_time: o.startTime,
+            end_time: o.endTime,
+            repeat: o.isRepeat,
+            load_value: o.loadValue,
+            created_at: null,
+          })),
       },
     ];
   }
 
-  async findEventById(eventId: string): Promise<{ id: string; type: string } | null> {
-    if (!this.existingEventIds.has(eventId)) return null;
-    return { id: eventId, type: 'normal' };
-  }
-
-  async findOccurrenceById(): Promise<any | null> {
+  async findOccurrenceById(): Promise<EventOccurrence | null> {
     return null;
   }
 
-  async deleteOccurrence(): Promise<void> { }
+  async deleteOccurrence(): Promise<boolean> {
+    return false;
+  }
 }
+
 /** Fake für die Belastungshistorie (#240): merkt sich, welche Bewertungen geschrieben wurden. */
 class FakeLoadHistoryRepository implements LoadHistoryRepository {
   public appended: NewLoadRating[] = [];
@@ -78,11 +105,11 @@ class FakeLoadHistoryRepository implements LoadHistoryRepository {
     this.appended.push(rating);
   }
 
-  async findRatingsByUser(): Promise<any[]> {
+  async findRatingsByUser(): Promise<LoadRating[]> {
     return [];
   }
 
-  async findOccurrencesByUser(): Promise<any[]> {
+  async findOccurrencesByUser(): Promise<HistoryOccurrence[]> {
     return [];
   }
 }
@@ -212,14 +239,20 @@ describe('EventsService.addOccurrence – erste Bewertung (#240)', () => {
     ]);
   });
 
-  it('I2: statisches Ereignis speichert Termin ohne Bewertung', async () => {
-    await service.addOccurrence(dummyClient, 'user-1', 'ev-static', {
-      eventDate: '2026-12-07',
-      startTime: '10:00',
-      endTime: '11:00',
-      loadValue: 4,
-    });
+  it('I2: statisches Ereignis speichert Termin mit festem load_value 3 ohne Bewertung', async () => {
+    const saved = await service.addOccurrence(
+      dummyClient,
+      'user-1',
+      'ev-static',
+      {
+        eventDate: '2026-12-07',
+        startTime: '10:00',
+        endTime: '11:00',
+        loadValue: 4,
+      },
+    );
 
+    expect(saved.load_value).toBe(3);
     expect(fakeRepo.savedCount).toBe(1);
     expect(fakeHistory.appended).toEqual([]);
   });
