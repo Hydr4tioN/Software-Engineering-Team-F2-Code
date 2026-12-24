@@ -1,4 +1,4 @@
-import { DomainError } from '../events/errors/domain.error';
+import { DomainError } from '../events/domain/errors/domain.error';
 import { isValidDate } from '../stress-tolerance/stress-tolerance.day';
 
 /**

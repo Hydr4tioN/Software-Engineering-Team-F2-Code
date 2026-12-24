@@ -1,4 +1,4 @@
-import { DomainError } from '../events/errors/domain.error';
+import { DomainError } from '../events/domain/errors/domain.error';
 import { gradeToValue } from './load-scale';
 
 /** Testfälle A1–A8 (#240): Skala aus #202. */

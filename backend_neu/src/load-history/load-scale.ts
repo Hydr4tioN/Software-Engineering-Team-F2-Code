@@ -1,4 +1,4 @@
-import { DomainError } from '../events/errors/domain.error';
+import { DomainError } from '../events/domain/errors/domain.error';
 
 /**
  * Umrechnung Belastungsgrad (1–5) → Belastungswert (#202, #240).

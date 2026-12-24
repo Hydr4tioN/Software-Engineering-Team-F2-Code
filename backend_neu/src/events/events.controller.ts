@@ -1,5 +1,3 @@
-
-
 import {
   Body,
   Controller,
@@ -12,27 +10,20 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
-import { EventsService } from './events.service';
-import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
+import { EventsService } from './application/events.service';
+import { CreateEventOccurrenceDto } from './application/dto/create-event-occurrence.dto';
 
+/** REST-Controller für Ereignisse und Termine (bewusst ohne Geschäftslogik). */
 @Controller('api/events')
 @UseGuards(SupabaseAuthGuard)
 export class EventsController {
-  constructor(
-    private readonly eventsService: EventsService,
-  ) { }
-
+  constructor(private readonly eventsService: EventsService) {}
 
   @Get('selection')
   getSelection(@Req() req: any) {
-    return this.eventsService.findForSelection(
-      req.supabase,
-      req.user.id,
-    );
+    return this.eventsService.findForSelection(req.supabase, req.user.id);
   }
-
 
   @Post(':id/occurrences')
   addOccurrence(
@@ -50,13 +41,9 @@ export class EventsController {
 
   @Get()
   findAll(@Req() req: any) {
-    return this.eventsService.findAll(
-      req.supabase,
-      req.user.id,
-    );
+    return this.eventsService.findAll(req.supabase, req.user.id);
   }
 
-  // einzelnen Termin löschen
   @Delete('occurrences/:occurrenceId')
   @HttpCode(204)
   deleteOccurrence(
@@ -72,4 +59,3 @@ export class EventsController {
     );
   }
 }
-
