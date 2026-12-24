@@ -46,6 +46,22 @@ export class SupabaseLoadHistoryRepository implements LoadHistoryRepository {
     }));
   }
 
+  async hasRating(userId: string, eventId: string, supabase: any): Promise<boolean> {
+    const { data, error } = await supabase
+      .from('load_ratings')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('event_id', eventId)
+      .limit(1);
+
+    if (error) {
+      console.error('[load-history] Supabase-Fehler beim Prüfen der Bewertung:', error);
+      throw new InternalServerErrorException('Die Belastungshistorie konnte nicht geladen werden.');
+    }
+
+    return (data ?? []).length > 0;
+  }
+
   async findOccurrencesByUser(userId: string, supabase: any): Promise<HistoryOccurrence[]> {
     const { data, error } = await supabase
       .from('event_occurrences')
