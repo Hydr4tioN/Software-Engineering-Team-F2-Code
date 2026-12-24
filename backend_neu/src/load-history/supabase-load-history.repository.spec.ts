@@ -75,4 +75,24 @@ describe('#203 E – SupabaseLoadHistoryRepository', () => {
     expect(result[1].occurrenceId).toBe('T1');
     expect(result[1].occurrenceEnd).toEqual(new Date('2026-12-14T10:00:00Z'));
   });
+
+  it.each([
+    ['E3a Bewertung vorhanden', [{ id: 'r1' }], true],
+    ['E3b keine Bewertung', [], false],
+  ])('%s: hasRating filtert nach Nutzer und Ereignis', async (_id, rows, expected) => {
+    const filters: Record<string, string> = {};
+    const query: any = {
+      select: () => query,
+      eq: (column: string, value: string) => {
+        filters[column] = value;
+        return query;
+      },
+      limit: async () => ({ data: rows, error: null }),
+    };
+
+    const result = await repo.hasRating('u1', 'sport', { from: () => query });
+
+    expect(result).toBe(expected);
+    expect(filters).toEqual({ user_id: 'u1', event_id: 'sport' });
+  });
 });

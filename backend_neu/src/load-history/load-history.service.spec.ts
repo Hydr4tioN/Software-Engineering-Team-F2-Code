@@ -13,6 +13,7 @@ class FakeLoadHistoryRepository implements LoadHistoryRepository {
   append = jest.fn(async () => undefined);
   findRatingsByUser = jest.fn(async () => this.ratings);
   findOccurrencesByUser = jest.fn(async () => this.occurrences);
+  hasRating = jest.fn(async () => this.ratings.length > 0);
 }
 
 const CLIENT = {};
