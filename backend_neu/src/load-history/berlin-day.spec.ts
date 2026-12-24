@@ -1,4 +1,4 @@
-import { DomainError } from '../events/errors/domain.error';
+import { DomainError } from '../events/domain/errors/domain.error';
 import { dayEndBerlin } from './berlin-day';
 
 /** Testfälle C1–C5 (#240, R3): Tagesende in deutscher Zeit. */
