@@ -99,6 +99,7 @@ class FakeEventRepository implements EventRepository {
 class FakeLoadHistoryRepository implements LoadHistoryRepository {
   public appended: NewLoadRating[] = [];
   public failAppend = false;
+  public ratedEventIds = new Set<string>();
 
   async append(rating: NewLoadRating): Promise<void> {
     if (this.failAppend) throw new Error('DB nicht erreichbar');
@@ -111,6 +112,10 @@ class FakeLoadHistoryRepository implements LoadHistoryRepository {
 
   async findOccurrencesByUser(): Promise<HistoryOccurrence[]> {
     return [];
+  }
+
+  async hasRating(_userId: string, eventId: string): Promise<boolean> {
+    return this.ratedEventIds.has(eventId);
   }
 }
 
@@ -290,4 +295,38 @@ describe('EventsService.addOccurrence – erste Bewertung (#240)', () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
+});
+
+/** #203 Gruppe D (R3): nur der erste Termin eines Ereignisses schreibt eine Schätzung. */
+describe('#203 D – EventsService.addOccurrence', () => {
+  const dto = { eventDate: '2026-12-07', startTime: '10:00', endTime: '11:00' };
+  let service: EventsService;
+  let fakeRepo: FakeEventRepository;
+  let fakeHistory: FakeLoadHistoryRepository;
+
+  beforeEach(() => {
+    fakeRepo = new FakeEventRepository();
+    fakeHistory = new FakeLoadHistoryRepository();
+    service = new EventsService(fakeRepo, fakeHistory);
+  });
+
+  it('D1 ÄK erstes Mal: Termin und Schätzung ohne Terminausführung', async () => {
+    await service.addOccurrence({}, 'user-1', 'ev-1', { ...dto, loadValue: 3 });
+
+    expect(fakeRepo.savedCount).toBe(1);
+    expect(fakeHistory.appended).toHaveLength(1);
+    expect(fakeHistory.appended[0].grade).toBe(3);
+    expect(fakeHistory.appended[0].occurrenceEnd ?? null).toBeNull();
+  });
+
+  it('D2 ÄK schon bewertet: Termin gespeichert, keine Bewertung', async () => {
+    fakeHistory.ratedEventIds.add('ev-1');
+
+    await service.addOccurrence({}, 'user-1', 'ev-1', { ...dto, loadValue: 5 });
+
+    expect(fakeRepo.savedCount).toBe(1);
+    expect(fakeHistory.appended).toEqual([]);
+  });
+
+  // D3 (statisch → keine Bewertung) ist durch I2 abgedeckt.
 });

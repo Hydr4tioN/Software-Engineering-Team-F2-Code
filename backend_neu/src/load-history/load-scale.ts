@@ -19,3 +19,11 @@ export function gradeToValue(grade: number): number {
   }
   return LOAD_SCALE[grade];
 }
+
+/**
+ * Rundungsregel des PO (17.11., #203): ab ,5 vom Betrag her auf, darunter ab.
+ * -22,5 → -23, -22,4 → -22. Math.round allein würde -22,5 auf -22 runden.
+ */
+export function roundHalfAwayFromZero(value: number): number {
+  return Math.sign(value) * Math.round(Math.abs(value));
+}

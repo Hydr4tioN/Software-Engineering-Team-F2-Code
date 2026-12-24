@@ -12,4 +12,7 @@ export abstract class LoadHistoryRepository {
   abstract findRatingsByUser(userId: string, until: Date, dbClient: any): Promise<LoadRating[]>;
 
   abstract findOccurrencesByUser(userId: string, dbClient: any): Promise<HistoryOccurrence[]>;
+
+  /** Hat der Nutzer dieses Ereignis schon einmal bewertet (Schätzung oder Neubewertung, #203)? */
+  abstract hasRating(userId: string, eventId: string, dbClient: any): Promise<boolean>;
 }
