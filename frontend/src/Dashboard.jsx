@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FaSignOutAlt } from "react-icons/fa";
 import { supabase } from "./supabaseClient";
 import Visualisierung from "./visualisierung";
+import EnergyLevelHistory from "./EnergyLevelHistory";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -67,6 +68,7 @@ function Dashboard() {
         <p>Keine Einträge vorhanden.</p>
       )}
       {!loading && entries.length > 0 && <Visualisierung entries={entries} />}
+      {!loading && !error && <EnergyLevelHistory />}
 
       <button className="logout-btn-top" onClick={handleLogout}>
         <FaSignOutAlt />
