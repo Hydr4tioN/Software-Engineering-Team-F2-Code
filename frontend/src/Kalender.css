@@ -104,45 +104,72 @@
   color: white;
 }
 
-/* Wochenansicht */
-.kalender-week-grid {
-  display: grid;
-  grid-template-columns: 55px repeat(7, minmax(100px, 1fr));
-  overflow-x: auto;
-  border-top: 1px solid #e5e7eb;
-}
-
-.kalender-week-times {
-  text-align: right;
-  padding-right: 8px;
-  padding-top: 55px;
-}
-
-.kalender-week-column {
-  min-width: 100px;
-  border-left: 1px solid #dce5dc;
-}
-
-.kalender-week-heading {
-  height: 55px;
+/* Wochenansicht: ein Tag pro Zeile (#256) */
+.kalender-week-list {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  margin: 0 0 48px; /* Platz für die Leiste unten */
+  padding: 0;
+  list-style: none;
+}
+
+.kalender-week-row {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 12px;
-  background: #eef3ee;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #dce5dc;
+  border-radius: 12px;
+  background: white;
+}
+
+.kalender-week-day {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 84px;
+  text-align: left;
+  font-size: 14px;
   color: #4f5f4f;
 }
 
-.kalender-week-timeline {
-  min-height: 1440px;
-  background: rgba(255, 255, 255, 0.75);
+/* Die Zeile hat schon einen Rahmen */
+.kalender-week-row .stress-shield {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  gap: 8px;
 }
 
-.kalender-week-timeline .kalender-hour-line {
-  height: 59px;
-  border-bottom: 1px solid #e5e7eb;
+/* Auf schmalen Handys schrumpft der Balken, nicht der Wert */
+.kalender-week-row .stress-shield__body {
+  min-width: 0;
+}
+
+.kalender-week-row .stress-shield__label {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kalender-week-row .stress-shield__value {
+  flex-shrink: 0;
+  width: 70px; /* gleich lange Balken in allen Zeilen */
+  text-align: right;
+}
+
+.kalender-week-row .kalender-week-add {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
 }
 
 @media (max-width: 600px) {
@@ -234,69 +261,6 @@
   max-width: 430px;
   margin: 0;
 }
-
-/* Menü in der Wochenansicht */
-
-.kalender-week-column {
-  position: relative;
-}
-
-.kalender-week-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 20;
-  width: 350px;
-  max-width: 90vw;
-}
-
-
-/* Wochentage als Bezugspunkt für das Auswahlmenü */
-
-.kalender-week-column {
-  position: relative;
-}
-
-/* Auswahlmenü direkt unter dem Plus-Button */
-
-
-/* Wochenansicht: Auswahlmenü richtig positionieren */
-
-.kalender-week-column {
-  position: relative;
-}
-
-.kalender-week-menu {
-  position: absolute;
-  top: 100px;
-  left: 0;
-  z-index: 1000;
-
-  width: 380px;
-  max-width: min(380px, 90vw);
-}
-
-/* Bei den letzten Wochentagen nach links öffnen */
-.kalender-week-column:nth-last-child(-n+3)
-.kalender-week-menu {
-  left: auto;
-  right: 0;
-}
-
-/* Menü vollständig anzeigen */
-.kalender-week-menu .event-menu-container {
-  position: static;
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  box-sizing: border-box;
-}
-
-/* Ausgewählten Wochentag nach vorne bringen */
-.kalender-week-column:has(.kalender-week-menu) {
-  z-index: 1001;
-}
-
 
 /* Erfolgsmeldung */
 

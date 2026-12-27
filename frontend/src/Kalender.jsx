@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { DAY_NAMES, toDateStr, toMinutes } from "./timelineUtils";
+import { toDateStr, toMinutes } from "./timelineUtils";
+import { weekDaysOf } from "./weekDays";
 import EventSelectionMenu from "./EventSelectionMenu";
 import StressShield from "./StressShield";
+import WeekView from "./WeekView";
 import { getStressTolerance, getCalendarDay, deleteOccurrence } from "./eventsApi";
 import "./Kalender.css";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -141,28 +143,8 @@ function Kalender() {
     }
   ).format(dateForDisplay);
 
-  // Wochenbeginn: Montag
-  const weekStart = new Date(dateForDisplay);
-
-  weekStart.setDate(
-    weekStart.getDate() -
-    (weekStart.getDay() || 7) +
-    1
-  );
-
-  // Wochentage berechnen
-  const weekDays = DAY_NAMES.map((name, index) => {
-    const date = new Date(weekStart);
-
-    date.setDate(
-      weekStart.getDate() + index
-    );
-
-    return {
-      name,
-      date,
-    };
-  });
+  // Montag bis Sonntag der gewählten Woche
+  const weekDays = weekDaysOf(selectedDate);
 
   // Kalenderwoche berechnen
   const thursday = new Date(dateForDisplay);
@@ -184,10 +166,10 @@ function Kalender() {
   );
 
   // Wochenzeitraum
-  const weekRange =
-    weekDays[0].date.toLocaleDateString("de-DE") +
-    " – " +
-    weekDays[6].date.toLocaleDateString("de-DE");
+  const [firstDay, lastDay] = [weekDays[0], weekDays[6]].map((day) =>
+    new Date(`${day.date}T12:00:00`).toLocaleDateString("de-DE")
+  );
+  const weekRange = `${firstDay} – ${lastDay}`;
 
   // Zur Ereignisse-Seite mit vorgewähltem Datum
   function toggleEventMenu(date) {
@@ -356,67 +338,9 @@ function Kalender() {
 
         </div>
 
-            ) : (
-        <>
-          {/* Stresstoleranz-Anzeige (#192 AK4) */}
-          <StressShield
-            value={stressTolerance?.value}
-            max={stressTolerance?.max ?? 100}
-          />
-
-          {/* WOCHENANSICHT */}
-          <div className="kalender-week-grid">
-
-            {/* Uhrzeiten */}
-            <div className="kalender-week-times">
-              {hours.map((hour) => (
-                <div
-                  className="kalender-hour"
-                  key={hour}
-                >
-                  {String(hour).padStart(2, "0")}:00
-                </div>
-              ))}
-            </div>
-
-            {/* Wochentage */}
-            {weekDays.map((day) => {
-              const dayDate = toDateStr(day.date);
-
-              return (
-                <div
-                  className="kalender-week-column"
-                  key={dayDate}
-                >
-                  <div className="kalender-week-heading">
-                    <strong>{day.name}</strong>
-                    <span>{day.date.toLocaleDateString("de-DE")}</span>
-
-                    {/* Plus-Button */}
-                    <button
-                      type="button"
-                      onClick={() => toggleEventMenu(dayDate)}
-                      aria-label={`Ereignis am ${day.name} hinzufügen`}
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  {/* Zeitleiste */}
-                  <div className="kalender-week-timeline">
-                    {hours.map((hour) => (
-                      <div
-                        className="kalender-hour-line"
-                        key={hour}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-
-          </div>
-        </>
+      ) : (
+        /* WOCHENANSICHT (#256) */
+        <WeekView days={weekDays} onAdd={toggleEventMenu} />
       )}
 
     </div>
