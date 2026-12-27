@@ -1,7 +1,7 @@
 import { calculateStressTolerance } from '../stress-tolerance/stress-tolerance.policy';
 import { isoWeekday } from '../stress-tolerance/stress-tolerance.day';
 import { dayEndBerlin } from './berlin-day';
-import { gradeToValue } from './load-scale';
+import { gradeToValue, roundHalfAwayFromZero } from './load-scale';
 import {
   EventLoadHistory,
   HistoryOccurrence,
@@ -9,18 +9,46 @@ import {
 } from './load-history.types';
 
 /**
- * Fachregeln der Belastungshistorie (#240).
+ * Fachregeln der Belastungshistorie (#240, #203).
  * Reine Funktionen: kennen weder Datenbank noch HTTP.
  */
 
 const byTime = (a: LoadRating, b: LoadRating) => a.ratedAt.getTime() - b.ratedAt.getTime();
 
+/** Schätzung beim Anlegen: keiner Terminausführung zugeordnet. */
+const isEstimate = (rating: LoadRating) => !rating.occurrenceEnd;
+
+/** Terminausführung = Termin + Ende (bei Wochenterminen je Woche verschieden). */
+const executionKey = (rating: LoadRating) =>
+  `${rating.occurrenceId ?? ''}|${rating.occurrenceEnd!.getTime()}`;
+
+const byOccurrenceEnd = (a: LoadRating, b: LoadRating) =>
+  a.occurrenceEnd!.getTime() - b.occurrenceEnd!.getTime() ||
+  (a.occurrenceId ?? '').localeCompare(b.occurrenceId ?? '');
+
 /**
- * Rechenregel: aus den bisherigen Bewertungen (chronologisch) den gültigen Wert bilden.
- * Bis #203 gilt die letzte Bewertung. Die Mittelwert-Regel aus #203 wird nur hier eingebaut.
+ * Rechenregel #203 (PO-Entscheidungen 14.12.):
+ * 1. Startwert ist die erste Schätzung; spätere Schätzungen sind Altdaten aus #240 und zählen nicht.
+ * 2. Je Terminausführung zählt nur die letzte Bewertung (Korrektur innerhalb 24 h).
+ * 3. Verrechnet wird in der Reihenfolge der Termine (Terminende), nicht der Abgabe.
+ * 4. Je Schritt: (bisheriger Wert + neue Bewertung) / 2, gerundet ab ,5 vom Betrag her auf.
+ * Ohne Schätzung zählt die erste Bewertung allein. Erwartet mindestens eine Bewertung.
  */
-function applyRatingRule(chronological: LoadRating[]): number {
-  return gradeToValue(chronological[chronological.length - 1].grade);
+function applyRatingRule(ratings: LoadRating[]): number {
+  const chronological = [...ratings].sort(byTime);
+  const estimate = chronological.find(isEstimate);
+
+  const latestPerExecution = new Map<string, LoadRating>();
+  for (const rating of chronological) {
+    if (!isEstimate(rating)) latestPerExecution.set(executionKey(rating), rating);
+  }
+  const reratings = [...latestPerExecution.values()].sort(byOccurrenceEnd);
+
+  const [first, ...rest] = estimate ? [estimate, ...reratings] : reratings;
+  return rest.reduce(
+    (value, rating) => roundHalfAwayFromZero((value + gradeToValue(rating.grade)) / 2),
+    gradeToValue(first.grade),
+  );
 }
 
 /** Gültiger Belastungswert vor dem Zeitpunkt asOf (ausschließlich), null ohne Bewertung. */

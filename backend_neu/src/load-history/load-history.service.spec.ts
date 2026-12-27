@@ -13,6 +13,7 @@ class FakeLoadHistoryRepository implements LoadHistoryRepository {
   append = jest.fn(async () => undefined);
   findRatingsByUser = jest.fn(async () => this.ratings);
   findOccurrencesByUser = jest.fn(async () => this.occurrences);
+  hasRating = jest.fn(async () => this.ratings.length > 0);
 }
 
 const CLIENT = {};
@@ -53,12 +54,19 @@ describe('LoadHistoryService.getStressToleranceRange (G)', () => {
 });
 
 describe('LoadHistoryService.getLoadHistory (G6)', () => {
-  it('G6: liefert nur Punkte im Zeitraum', async () => {
+  it('G6: liefert nur Punkte im Zeitraum (geändert in #203: Mittelwert statt letzter Wert)', async () => {
     const repo = new FakeLoadHistoryRepository([
       { eventId: 'sport', grade: 3, ratedAt: new Date('2026-11-30T10:00:00+01:00') },
-      { eventId: 'sport', grade: 4, ratedAt: new Date('2026-12-07T10:00:00+01:00') },
+      {
+        eventId: 'sport',
+        grade: 4,
+        ratedAt: new Date('2026-12-07T10:00:00+01:00'),
+        occurrenceId: 'T1',
+        occurrenceEnd: new Date('2026-12-07T09:00:00+01:00'),
+      },
     ]);
     const result = await new LoadHistoryService(repo).getLoadHistory(CLIENT, USER, '2026-12-01', '2026-12-07');
-    expect(result).toEqual([{ eventId: 'sport', points: [{ ratedAt: '2026-12-07T09:00:00.000Z', value: -40 }] }]);
+    // (-30 + -40) / 2 = -35
+    expect(result).toEqual([{ eventId: 'sport', points: [{ ratedAt: '2026-12-07T09:00:00.000Z', value: -35 }] }]);
   });
 });
