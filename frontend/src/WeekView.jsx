@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import StressShield from "./StressShield";
 import { getStressTolerance } from "./eventsApi";
+import { isToday } from "./weekDays";
 
 // Wochenansicht (#256): ein Tag pro Zeile mit Wochentag, Datum und Stresstoleranz.
 // days: [{ name: "Montag", date: "YYYY-MM-DD" }, ...], onAdd(date): Klick auf den Plus-Button
@@ -33,10 +34,15 @@ function WeekView({ days, onAdd }) {
     <ul className="kalender-week-list">
       {days.map(({ name, date }) => {
         const [, month, dayOfMonth] = date.split("-");
+        const today = isToday(date);
         const result = loaded.monday === monday ? loaded.results[date] : null;
 
         return (
-          <li className="kalender-week-row" key={date}>
+          <li
+            key={date}
+            className={`kalender-week-row ${today ? "kalender-week-row--today" : ""}`}
+            aria-current={today ? "date" : undefined}
+          >
             <div className="kalender-week-day">
               <strong>{name}</strong>
               <span>{`${dayOfMonth}.${month}.`}</span>

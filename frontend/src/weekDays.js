@@ -13,3 +13,8 @@ export function weekDaysOf(dateStr) {
     return { name, date: toDateStr(day) };
   });
 }
+
+// Ist das Datum der heutige Tag? (#236)
+export function isToday(dateStr, now = new Date()) {
+  return dateStr === toDateStr(now);
+}

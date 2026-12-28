@@ -124,6 +124,17 @@
   background: white;
 }
 
+/* Heutiger Tag (#236) */
+.kalender-week-row--today {
+  border-color: #4f5f4f;
+  background: #dfeadf;
+  box-shadow: inset 0 0 0 1px #4f5f4f; /* dickerer Rahmen, ohne dass die Zeile springt */
+}
+
+.kalender-week-row--today .stress-shield {
+  background: transparent;
+}
+
 .kalender-week-day {
   display: flex;
   flex-direction: column;
