@@ -18,4 +18,15 @@ export class StressToleranceController {
       date,
     );
   }
+
+  /** GET /api/stress-tolerance/history?days=14 */
+  @Get("history")
+  getHistory(@Req() req: any, @Query("days") daysParam?: string) {
+    const days = daysParam === undefined ? undefined : Number(daysParam);
+    return this.stressToleranceService.getHistory(
+      req.supabase,
+      req.user.id,
+      days,
+    );
+  }
 }
