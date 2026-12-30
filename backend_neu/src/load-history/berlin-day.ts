@@ -76,3 +76,21 @@ export function dayStartBerlin(date: string): Date {
 export function dayEndBerlin(date: string): Date {
   return midnightBerlin(addDays(date, 1));
 }
+
+/**
+ * Uhrzeit (HH:mm oder HH:mm:ss) an einem Kalendertag in Berlin als UTC-Zeitpunkt (#203).
+ * Ersetzt new Date(`${date}T${time}`), das in der Zeitzone des Servers rechnet.
+ */
+export function berlinDateTime(date: string, time: string): Date {
+  assertValidDate(date);
+  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(time);
+  if (!match || +match[1] > 23 || +match[2] > 59 || +(match[3] ?? 0) > 59) {
+    throw new DomainError('Bitte eine gültige Uhrzeit im Format HH:mm angeben.');
+  }
+  const secondsOfDay = (+match[1] * 60 + +match[2]) * 60 + +(match[3] ?? 0);
+  const wallClockAsUtc = Date.parse(`${date}T00:00:00Z`) + secondsOfDay * 1000;
+  let result = wallClockAsUtc - berlinOffsetMinutes(wallClockAsUtc) * 60000;
+  // zweiter Durchlauf, falls am Zielzeitpunkt ein anderer Offset gilt (Sommerzeit)
+  result = wallClockAsUtc - berlinOffsetMinutes(result) * 60000;
+  return new Date(result);
+}

@@ -14,7 +14,14 @@ import {
 import { CreateEventOccurrenceDto } from './dto/create-event-occurrence.dto';
 import { EventOccurrence } from '../domain/entities/event-occurrence.entity';
 import { ScheduleClashPolicy } from '../domain/policies/schedule-clash.policy';
+import { RateOccurrenceDto } from './dto/rate-occurrence.dto';
+import {
+  checkRatingWindow,
+  RatingRejection,
+} from '../domain/policies/rating-window.policy';
 import { LoadHistoryRepository } from '../../load-history/load-history.repository';
+import { effectiveLoadValue } from '../../load-history/load-history.policy';
+import { gradeToValue } from '../../load-history/load-scale';
 
 /**
  * Ergebnis für das Ereignis-Auswahlmenü.
@@ -24,6 +31,23 @@ export interface EventSelectionResult {
   staticEvents: { id: string; name: string }[];
   normalEvents: { id: string; name: string }[];
 }
+
+/** Ergebnis einer Neubewertung (#203): der jetzt gültige Belastungswert des Ereignisses. */
+export interface RatingResult {
+  eventId: string;
+  value: number;
+}
+
+/** Meldungen, wenn ein Termin nicht bewertet werden darf (#203). */
+const RATING_REJECTION_MESSAGES: Record<RatingRejection, string> = {
+  STATIC: 'Statische Ereignisse können nicht bewertet werden.',
+  NOT_ON_DATE: 'Der Termin findet an diesem Datum nicht statt.',
+  NOT_ENDED: 'Der Termin ist noch nicht vorbei.',
+  WINDOW_CLOSED: 'Die 24 Stunden zum Bewerten sind abgelaufen.',
+};
+
+/** Puffer beim Lesen nach dem Speichern: rated_at setzt die Datenbank, deren Uhr abweichen kann. */
+const CLOCK_TOLERANCE_MS = 60 * 60 * 1000;
 
 /**
  * Service zur Verwaltung von Ereignissen und ihren Terminen.
@@ -47,7 +71,9 @@ export class EventsService {
    * 3. Bereits vorhandene Termine laden.
    * 4. Zeitliche Überschneidungen überprüfen.
    * 5. Den neuen Termin speichern.
-   * 6. Bei normalen Ereignissen die erste Bewertung in der Belastungshistorie speichern.
+   * 6. Beim ersten Termin eines normalen Ereignisses die Schätzung in der Belastungshistorie speichern.
+   *    Danach wird nur noch über rateOccurrence bewertet (#203); ein mitgeschickter
+   *    loadValue wird dann ignoriert, damit das bestehende Frontend weiter funktioniert.
    */
   async addOccurrence(
     supabase: any,
@@ -108,22 +134,28 @@ export class EventsService {
       );
     }
 
+    // Vor dem Speichern prüfen, damit ein Lesefehler keinen halb angelegten Termin hinterlässt.
+    // Statische Ereignisse besitzen keinen individuellen Belastungswert.
+    const isFirstEstimate =
+      event.type !== 'statisch' &&
+      newOccurrence.loadValue !== null &&
+      !(await this.loadHistory.hasRating(userId, eventId, supabase));
+
     // Den neuen Ereignistermin in der Datenbank speichern.
     const savedOccurrence = await this.eventRepo.saveOccurrence(
       newOccurrence,
       supabase,
     );
 
-    // Bei normalen Ereignissen die erste Bewertung in die Belastungshistorie übernehmen.
-    // Statische Ereignisse besitzen keinen individuellen Belastungswert.
-    if (event.type !== 'statisch' && newOccurrence.loadValue !== null) {
+    // Die erste Schätzung in die Belastungshistorie übernehmen.
+    if (isFirstEstimate) {
       try {
         await this.loadHistory.append(
           {
             userId,
             eventId,
             occurrenceId: savedOccurrence.id ?? null,
-            grade: newOccurrence.loadValue,
+            grade: newOccurrence.loadValue!,
           },
           supabase,
         );
@@ -140,6 +172,95 @@ export class EventsService {
     }
 
     return savedOccurrence;
+  }
+
+  /**
+   * Bewertet eine abgeschlossene Terminausführung neu (#203).
+   *
+   * Ablauf:
+   * 1. Belastungsgrad prüfen.
+   * 2. Prüfen, ob der Termin existiert und dem Benutzer gehört.
+   * 3. Zeitfenster prüfen (Domain-Policy: bis 24 Stunden nach Terminende).
+   * 4. Bewertung anhängen und den neuen Belastungswert berechnen.
+   */
+  async rateOccurrence(
+    supabase: any,
+    userId: string,
+    occurrenceId: string,
+    dto: RateOccurrenceDto,
+    now: Date = new Date(),
+  ): Promise<RatingResult> {
+    this.translateDomainErrors(() => gradeToValue(dto.grade));
+
+    const occurrence = await this.eventRepo.findOccurrenceById(
+      occurrenceId,
+      userId,
+      supabase,
+    );
+    if (!occurrence || occurrence.userId !== userId) {
+      throw new NotFoundException('Ereignistermin nicht gefunden.');
+    }
+
+    // Anlagezeitpunkt und Ereignistyp kennt nur die Historien-Sicht auf den Termin.
+    const history = (
+      await this.loadHistory.findOccurrencesByUser(userId, supabase)
+    ).find((o) => o.occurrenceId === occurrenceId);
+    if (!history) {
+      throw new NotFoundException('Ereignistermin nicht gefunden.');
+    }
+
+    const window = this.translateDomainErrors(() =>
+      checkRatingWindow(
+        { ...history, endTime: occurrence.endTime },
+        dto.date,
+        now,
+      ),
+    );
+    if (!window.ok) {
+      throw new BadRequestException(RATING_REJECTION_MESSAGES[window.reason]);
+    }
+
+    const { eventId } = occurrence;
+    await this.loadHistory.append(
+      {
+        userId,
+        eventId,
+        occurrenceId,
+        grade: dto.grade,
+        occurrenceEnd: window.occurrenceEnd,
+      },
+      supabase,
+    );
+
+    const until = new Date(now.getTime() + CLOCK_TOLERANCE_MS);
+    const ratings = await this.loadHistory.findRatingsByUser(
+      userId,
+      until,
+      supabase,
+    );
+    const value = effectiveLoadValue(
+      ratings.filter((r) => r.eventId === eventId),
+      until,
+    );
+    if (value === null) {
+      throw new InternalServerErrorException(
+        'Die Bewertung wurde gespeichert, der neue Wert konnte aber nicht berechnet werden.',
+      );
+    }
+
+    return { eventId, value };
+  }
+
+  /** Wandelt fachliche Fehler in eine HTTP-Bad-Request-Antwort um. */
+  private translateDomainErrors<T>(action: () => T): T {
+    try {
+      return action();
+    } catch (error) {
+      if (error instanceof DomainError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   /**

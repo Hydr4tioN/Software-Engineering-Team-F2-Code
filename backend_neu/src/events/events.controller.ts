@@ -13,6 +13,7 @@ import {
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
 import { EventsService } from './application/events.service';
 import { CreateEventOccurrenceDto } from './application/dto/create-event-occurrence.dto';
+import { RateOccurrenceDto } from './application/dto/rate-occurrence.dto';
 
 /** REST-Controller für Ereignisse und Termine (bewusst ohne Geschäftslogik). */
 @Controller('api/events')
@@ -35,6 +36,21 @@ export class EventsController {
       req.supabase,
       req.user.id,
       eventId,
+      dto,
+    );
+  }
+
+  /** Belastungsgrad nach dem Termin neu bewerten (#203). */
+  @Post('occurrences/:occurrenceId/ratings')
+  rateOccurrence(
+    @Req() req: any,
+    @Param('occurrenceId') occurrenceId: string,
+    @Body() dto: RateOccurrenceDto,
+  ) {
+    return this.eventsService.rateOccurrence(
+      req.supabase,
+      req.user.id,
+      occurrenceId,
       dto,
     );
   }
